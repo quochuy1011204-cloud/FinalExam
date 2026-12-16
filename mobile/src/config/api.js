@@ -1,1 +1,1 @@
-export const API_URL = 'http://192.168.1.24:3000/api';
+export const API_URL = 'https://finalexam-0dtl.onrender.com/api';
