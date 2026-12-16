@@ -1,0 +1,203 @@
+
+extends ../layouts/main
+
+block content
+  section.my-bookings-page
+    .container
+      a.booking-back(href="/venues") ← Quay lại danh sách sân
+
+      .my-bookings-heading
+        span.booking-label SPORTVENUE
+        h1 Lịch đặt sân của tôi
+        p Theo dõi những sân bạn đã đặt tại SportVenue.
+
+      .my-bookings-summary
+        h3 Đơn đặt sân của bạn
+        span#bookingCount Đang tải...
+
+      #bookingList.my-bookings-list
+        p.loading-text Đang tải lịch đặt sân...
+
+      p#bookingMessage.booking-message
+
+  script.
+    const bookingList = document.getElementById('bookingList');
+    const bookingCount = document.getElementById('bookingCount');
+    const bookingMessage = document.getElementById('bookingMessage');
+
+    function formatPrice(price) {
+      return Number(price || 0).toLocaleString('vi-VN') + ' VNĐ';
+    }
+
+    function formatDate(date) {
+      if (!date) return 'Chưa có ngày';
+      return new Date(date).toLocaleDateString('vi-VN');
+    }
+
+    function statusText(status) {
+      const statuses = {
+        pending: 'Đang chờ xác nhận',
+        confirmed: 'Đã xác nhận',
+        completed: 'Đã hoàn thành',
+        cancelled: 'Đã hủy'
+      };
+      return statuses[status] || status || 'Chưa xác định';
+    }
+
+    function createText(tag, className, value) {
+      const element = document.createElement(tag);
+      element.className = className;
+      element.textContent = value;
+      return element;
+    }
+
+    function getVenueImage(venue) {
+      const images = {
+        'Bóng đá': 'https://images.unsplash.com/photo-1522778119026-d647f0596c20?w=900',
+        'Cầu lông': 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=900',
+        'Bóng rổ': 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=900',
+        'Tennis': 'https://images.unsplash.com/photo-1595435934249-5df7ed86e1c0?w=900',
+        'Bóng chuyền': 'https://images.unsplash.com/photo-1612872087720-bb876e2e67d1?w=900'
+      };
+
+      if (Array.isArray(venue.images) && venue.images.length) {
+        const first = venue.images[0];
+        if (typeof first === 'string') return first;
+        if (first.url || first.src) return first.url || first.src;
+      }
+
+      return images[venue.type] ||
+        'https://images.unsplash.com/photo-1517649763962-0c623066013b?w=900';
+    }
+
+    function renderBookings(bookings) {
+      bookingList.innerHTML = '';
+      bookingCount.textContent = bookings.length + ' đơn đặt sân';
+
+      if (!bookings.length) {
+        bookingList.appendChild(
+          createText('p', 'empty-message',
+            'Bạn chưa có đơn đặt sân nào. Hãy khám phá và đặt sân ngay!')
+        );
+        return;
+      }
+
+      bookings.forEach(booking => {
+        const venue = booking.venueId || {};
+        const slot = booking.timeSlotId || {};
+
+        const card = document.createElement('article');
+        card.className = 'my-booking-card';
+
+        const image = document.createElement('img');
+        image.className = 'my-booking-image';
+        image.src = getVenueImage(venue);
+        image.alt = 'Ảnh ' + (venue.name || 'sân thể thao');
+        image.onerror = function() {
+          this.onerror = null;
+          this.src = 'https://images.unsplash.com/photo-1517649763962-0c623066013b?w=900';
+        };
+
+        const content = document.createElement('div');
+        content.className = 'my-booking-content';
+
+        const header = document.createElement('div');
+        header.className = 'my-booking-header';
+
+        const title = document.createElement('h3');
+        title.textContent = venue.name || 'Sân không còn tồn tại';
+
+        const status = createText(
+          'span',
+          'my-booking-status status-' + (booking.status || 'pending'),
+          statusText(booking.status)
+        );
+
+        header.appendChild(title);
+        header.appendChild(status);
+
+        const info = document.createElement('div');
+        info.className = 'my-booking-info';
+
+        info.appendChild(createText('p', '', 'Loại sân: ' + (venue.type || 'Chưa cập nhật')));
+        info.appendChild(createText('p', '', 'Địa chỉ: ' + (venue.address || 'Chưa cập nhật')));
+        info.appendChild(createText('p', '', 'Ngày đặt: ' + formatDate(slot.date)));
+        info.appendChild(createText(
+          'p', '',
+          'Khung giờ: ' + (slot.startTime || '--:--') + ' - ' + (slot.endTime || '--:--')
+        ));
+
+        info.appendChild(createText(
+          'p',
+          'my-booking-price',
+          'Tổng tiền: ' + formatPrice(booking.totalPrice)
+        ));
+
+        const actions = document.createElement('div');
+        actions.className = 'my-booking-actions';
+
+        if (venue._id) {
+          const detailLink = document.createElement('a');
+          detailLink.className = 'venue-button';
+          detailLink.href = '/venues/' + encodeURIComponent(venue._id);
+          detailLink.textContent = 'Xem chi tiết sân';
+          actions.appendChild(detailLink);
+        }
+
+        content.appendChild(header);
+        content.appendChild(info);
+        content.appendChild(actions);
+
+        card.appendChild(image);
+        card.appendChild(content);
+
+        bookingList.appendChild(card);
+      });
+    }
+
+    async function loadMyBookings() {
+      const token = localStorage.getItem('token');
+
+      if (!token) {
+        bookingMessage.textContent = 'Vui lòng đăng nhập để xem lịch đặt sân.';
+        bookingCount.textContent = 'Chưa đăng nhập';
+        bookingList.innerHTML = '';
+
+        const loginLink = document.createElement('a');
+        loginLink.href = '/login?redirect=' + encodeURIComponent('/my-bookings');
+        loginLink.className = 'venue-button';
+        loginLink.textContent = 'Đăng nhập ngay';
+        bookingList.appendChild(loginLink);
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/bookings', {
+          headers: {
+            'Authorization': 'Bearer ' + token
+          }
+        });
+
+        const data = await response.json();
+
+        if (response.status === 401) {
+          localStorage.removeItem('token');
+          window.location.href = '/login?redirect=' + encodeURIComponent('/my-bookings');
+          return;
+        }
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || 'Không thể tải lịch đặt sân.');
+        }
+
+        bookingMessage.textContent = '';
+        renderBookings(data.bookings || []);
+
+      } catch (error) {
+        bookingList.innerHTML = '';
+        bookingMessage.textContent = error.message;
+        bookingCount.textContent = 'Có lỗi xảy ra';
+      }
+    }
+
+    loadMyBookings();

@@ -1,0 +1,90 @@
+
+extends ../layouts/main
+
+block content
+  section.login-page
+    .login-container
+      .login-image
+        img(src="https://images.unsplash.com/photo-1522778119026-d647f0596c20?w=1000" alt="Sân thể thao")
+        .login-image-content
+          span SPORTVENUE
+          h2 Sẵn sàng cho trận đấu tiếp theo?
+          p Tìm sân thể thao và đặt lịch nhanh chóng.
+
+      .login-form-side
+        .login-form-box
+          a.login-back(href="/") ← Trang chủ
+
+          span.login-label SPORTVENUE
+          h1 Chào mừng trở lại!
+          p.login-desc Đăng nhập để tiếp tục sử dụng dịch vụ.
+
+          form#loginForm
+            label(for="email") Địa chỉ Email
+            input#email(type="email" placeholder="Nhập email của bạn" required)
+
+            label(for="password") Mật khẩu
+            input#password(type="password" placeholder="Nhập mật khẩu" required)
+
+            p#message.login-message
+            button#loginButton(type="submit") Đăng nhập
+
+          .login-register
+            | Chưa có tài khoản?
+            a(href="/register") Đăng ký ngay
+
+  script.
+    const loginForm = document.getElementById('loginForm');
+
+    loginForm.addEventListener('submit', async function(event) {
+      event.preventDefault();
+
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+      const message = document.getElementById('message');
+      const button = document.getElementById('loginButton');
+
+      button.disabled = true;
+      message.textContent = 'Đang đăng nhập...';
+      message.className = 'login-message';
+
+      try {
+        const response = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ email, password })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          message.textContent = data.message || 'Email hoặc mật khẩu không chính xác!';
+          message.classList.add('login-error');
+          return;
+        }
+
+        localStorage.setItem('token', data.token);
+        localStorage.setItem('user', JSON.stringify(data.user));
+
+        message.textContent = 'Đăng nhập thành công!';
+        message.classList.add('login-success');
+
+        setTimeout(function() {
+          const redirect = new URLSearchParams(window.location.search).get('redirect');
+
+          if (redirect && redirect.startsWith('/') && !redirect.startsWith('//')) {
+            window.location.href = redirect;
+          } else {
+            window.location.href = '/';
+          }
+        }, 700);
+
+      } catch (error) {
+        message.textContent = 'Không thể kết nối máy chủ!';
+        message.classList.add('login-error');
+      } finally {
+        button.disabled = false;
+      }
+    });

@@ -1,0 +1,141 @@
+
+extends ../layouts/main
+
+block content
+  section.venue-detail-page
+    .container
+      a.detail-back(href="/venues") ← Quay lại danh sách sân
+
+      #detailLoading.detail-loading Đang tải thông tin sân...
+
+      #venueDetail(style="display:none")
+        .detail-layout
+          .detail-image
+            img#venueImage(src="" alt="Hình ảnh sân thể thao")
+
+          .detail-content
+            span.section-label SPORTVENUE
+            span#venueType.detail-type
+            h1#venueName
+            p#venueAddress.detail-address
+            p#venueDescription.detail-description
+
+            .detail-price
+              span Giá thuê
+              strong#venuePrice
+
+            .detail-status
+              span Trạng thái:
+              strong#venueStatus
+
+            a#bookingButton.detail-booking-button(href="/login") Đặt sân ngay
+
+      #detailError.detail-error
+
+  script.
+    const venueId = !{JSON.stringify(venueId)};
+
+    const loading = document.getElementById('detailLoading');
+    const detail = document.getElementById('venueDetail');
+    const errorBox = document.getElementById('detailError');
+
+    function formatPrice(price) {
+      return Number(price || 0).toLocaleString('vi-VN') + ' VNĐ/giờ';
+    }
+
+    async function loadVenueDetail() {
+      if (!venueId) {
+        loading.style.display = 'none';
+        errorBox.textContent = 'Không xác định được sân cần xem.';
+        return;
+      }
+
+      try {
+        const response = await fetch('/api/venues/' + encodeURIComponent(venueId));
+        const data = await response.json();
+
+        if (!response.ok || !data.success || !data.venue) {
+          throw new Error(data.message || 'Không tìm thấy sân.');
+        }
+
+        const venue = data.venue;
+
+        document.getElementById('venueName').textContent =
+          venue.name || 'Chưa có tên sân';
+
+        document.getElementById('venueType').textContent =
+          venue.type || 'Sân thể thao';
+
+        document.getElementById('venueAddress').textContent =
+          '📍 ' + (venue.address || 'Chưa cập nhật địa chỉ');
+
+        document.getElementById('venueDescription').textContent =
+          venue.description || 'Chưa có mô tả cho sân này.';
+
+        document.getElementById('venuePrice').textContent =
+          formatPrice(venue.price);
+
+        const status = document.getElementById('venueStatus');
+
+        status.textContent = venue.status === 'active'
+          ? 'Đang hoạt động'
+          : venue.status === 'maintenance'
+            ? 'Đang bảo trì'
+            : 'Ngừng hoạt động';
+
+        status.className = venue.status === 'active'
+          ? 'status-active'
+          : 'status-inactive';
+
+        const sportImages = {
+          'Bóng đá': 'https://images.unsplash.com/photo-1522778119026-d647f0596c20?w=1200',
+          'Cầu lông': 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?w=1200',
+          'Bóng rổ': 'https://images.unsplash.com/photo-1546519638-68e109498ffc?w=1200',
+          'Tennis': 'https://images.unsplash.com/photo-1595435934249-5df7ed86e1c0?w=1200',
+          'Bóng chuyền': 'https://images.unsplash.com/photo-1612872087720-bb876e2e67d1?w=1200'
+        };
+
+        let imageUrl = '';
+
+        if (Array.isArray(venue.images) && venue.images.length > 0) {
+          const first = venue.images[0];
+          imageUrl = typeof first === 'string'
+            ? first
+            : (first.url || first.src || '');
+        }
+
+        const image = document.getElementById('venueImage');
+
+        image.src = imageUrl || sportImages[venue.type]
+          || 'https://images.unsplash.com/photo-1517649763962-0c623066013b?w=1200';
+
+        image.onerror = function() {
+          this.onerror = null;
+          this.src = 'https://images.unsplash.com/photo-1517649763962-0c623066013b?w=1200';
+        };
+
+        const bookingButton = document.getElementById('bookingButton');
+        const token = localStorage.getItem('token');
+
+        bookingButton.href = token
+          ? '/bookings/create?venueId=' + encodeURIComponent(venue._id)
+          : '/login';
+
+        if (venue.status !== 'active') {
+          bookingButton.textContent = 'Sân hiện không nhận đặt';
+          bookingButton.removeAttribute('href');
+          bookingButton.style.pointerEvents = 'none';
+          bookingButton.style.opacity = '0.5';
+        }
+
+        loading.style.display = 'none';
+        detail.style.display = 'block';
+
+      } catch (error) {
+        loading.style.display = 'none';
+        errorBox.textContent = 'Không thể tải thông tin sân: ' + error.message;
+        console.error('Lỗi tải chi tiết sân:', error);
+      }
+    }
+
+    loadVenueDetail();
