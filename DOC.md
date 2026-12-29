@@ -1,395 +1,560 @@
-# TÀI LIỆU PHÂN TÍCH & THIẾT KẾ HỆ THỐNG — SPORT VENUE (QUẢN LÝ & ĐẶT SÂN THỂ THAO)
+# TÀI LIỆU PHÂN TÍCH VÀ THIẾT KẾ HỆ THỐNG
 
-## 1. Mô tả bài toán
-- **Vấn đề thực tế:** Quản lý sân thể thao (bóng đá, cầu lông, tennis, pickleball) bằng sổ sách hoặc nhắn tin rời rạc dễ gây trùng lịch đặt sân, sai lệch khung giờ/bảng giá, khó kiểm soát lịch bảo trì và gây bất tiện cho người chơi khi tìm sân trống.
-- **Đối tượng sử dụng:**
-  - **Quản trị viên / Chủ sân (`admin`):** Quản lý danh sách sân, khung giờ, bảng giá, theo dõi và xử lý đơn đặt sân, lập lịch bảo dưỡng sân và xem thống kê doanh thu.
-  - **Người chơi (`user`):** Tìm sân trống theo loại sân/ngày/khung giờ, đặt lịch, hủy lịch, xác nhận sử dụng sân và đánh giá chất lượng sân.
-- **Lợi ích:** Đồng bộ dữ liệu tập trung giữa Website quản trị và Ứng dụng Android thông qua một hệ thống RESTful API dùng chung, giảm sai sót trùng lịch và tối ưu trải nghiệm đặt sân.
+# SPORT ARENA – CHỦ ĐỀ 31: SPORT VENUE
 
-## 2. Phân quyền người dùng
-| Vai trò | Website | Ứng dụng Android |
-| :--- | :--- | :--- |
-| **Admin (`admin`)** | Đăng nhập, xem Dashboard thống kê, CRUD sân thể thao & khung giờ/bảng giá, quản lý toàn bộ lượt đặt sân (duyệt/hủy/hoàn tất), CRUD lịch bảo dưỡng sân | Đăng nhập cùng tài khoản chung, xem danh sách đặt sân, cập nhật trạng thái lượt đặt |
-| **Người chơi (`user`)** | Đăng ký/đăng nhập, xem danh sách sân và lịch đặt cá nhân | Đăng ký/đăng nhập, tìm sân trống, đặt sân, hủy lịch, xác nhận sử dụng sân (check-in), gửi đánh giá, cập nhật hồ sơ cá nhân |
+## 1. Thông tin dự án
 
-## 3. Luồng hoạt động & Kiến trúc hệ thống
-- **Kiến trúc:** `Website (Pug/HTML/CSS/JS)` & `Android (React Native + Expo)` $\leftrightarrow$ `REST API (NodeJS + Express - MVC)` $\leftrightarrow$ `MongoDB`.
-- **Luồng dữ liệu điển hình:**
-  1. Admin tạo thông tin sân, khung giờ và bảng giá trên Website $\rightarrow$ Backend lưu vào MongoDB.
-  2. Người chơi mở Android, tìm sân trống theo ngày $\rightarrow$ Backend lọc bỏ các khung giờ đã đặt hoặc đang bảo dưỡng và trả về danh sách khả dụng.
-  3. Người chơi đặt sân trên Android $\rightarrow$ Backend xác thực JWT, kiểm tra xung đột lịch, lưu vào `bookings` $\rightarrow$ Website của Admin hiển thị ngay đơn đặt mới để quản lý.
+- Tên dự án: SPORT ARENA – SMART BOOKING SYSTEM.
+- Chủ đề 31: Sport Venue – Sân thể thao.
+- Sinh viên: [Họ tên đầy đủ của Huy].
+- MSSV: [Mã sinh viên].
+- Lớp: [Tên lớp].
 
-## 4. Tổ chức cơ sở dữ liệu (MongoDB)
+## 2. Mô tả bài toán
 
-### 4.1. Collection `users` (Tài khoản)
-| Trường | Kiểu dữ liệu | Ràng buộc / Mô tả |
-| :--- | :--- | :--- |
-| `_id` | ObjectId | Khóa chính |
-| `fullName` | String | Bắt buộc, họ tên người dùng |
-| `email` | String | Bắt buộc, duy nhất (unique), lowercase |
-| `password` | String | Bắt buộc, mật khẩu đã băm bằng `bcrypt` |
-| `phone` | String | Số điện thoại liên hệ |
-| `role` | String | Enum: `["user", "admin"]`, mặc định `"user"` |
-| `avatar` | String | Đường dẫn ảnh đại diện (tùy chọn) |
-| `createdAt` | Date | Tự động tạo |
+Việc quản lý sân thể thao bằng sổ sách hoặc
+tin nhắn thủ công có thể gây khó khăn trong việc
+kiểm soát lịch đặt, bảng giá và tình trạng sân.
 
-### 4.2. Collection `venues` (Sân thể thao & Bảng giá)
-| Trường | Kiểu dữ liệu | Ràng buộc / Mô tả |
-| :--- | :--- | :--- |
-| `_id` | ObjectId | Khóa chính |
-| `name` | String | Bắt buộc, tên sân (VD: Sân Bóng Đá Mini A1) |
-| `sportType` | String | Bắt buộc, Enum: `["football", "badminton", "tennis", "pickleball"]` |
-| `location` | String | Bắt buộc, địa chỉ / khu vực sân |
-| `pricePerHour` | Number | Bắt buộc, đơn giá theo giờ (VNĐ), `>= 0` |
-| `timeSlots` | Array\<String\> | Danh sách khung giờ hoạt động (VD: `["07:00-08:30", "17:30-19:00"]`) |
-| `description` | String | Mô tả tiện ích sân |
-| `imageUrl` | String | Ảnh minh họa sân |
-| `status` | String | Enum: `["active", "inactive"]`, mặc định `"active"` |
-| `createdAt` | Date | Tự động tạo |
+SPORT ARENA được xây dựng nhằm hỗ trợ quản trị viên
+quản lý hoạt động kinh doanh sân thể thao và giúp
+khách hàng chủ động tìm kiếm, đặt sân trực tuyến.
 
-### 4.3. Collection `bookings` (Lượt đặt sân)
-| Trường | Kiểu dữ liệu | Ràng buộc / Mô tả |
-| :--- | :--- | :--- |
-| `_id` | ObjectId | Khóa chính |
-| `userId` | ObjectId (Ref `users`) | Bắt buộc, người đặt sân |
-| `venueId` | ObjectId (Ref `venues`) | Bắt buộc, sân được đặt |
-| `bookingDate` | String | Bắt buộc, định dạng `YYYY-MM-DD` |
-| `timeSlot` | String | Bắt buộc, khung giờ đặt (VD: `"17:30-19:00"`) |
-| `totalPrice` | Number | Bắt buộc, tổng tiền lượt đặt |
-| `status` | String | Enum: `["pending", "confirmed", "checked_in", "completed", "cancelled"]` |
-| `rating` | Number | Điểm đánh giá từ `1` đến `5` (khi hoàn thành) |
-| `review` | String | Nội dung đánh giá của người chơi |
-| `createdAt` | Date | Tự động tạo |
+Hệ thống gồm Website quản trị, ứng dụng Android
+và REST API sử dụng chung cơ sở dữ liệu MongoDB.
 
-### 4.4. Collection `maintenances` (Lịch bảo dưỡng sân)
-| Trường | Kiểu dữ liệu | Ràng buộc / Mô tả |
-| :--- | :--- | :--- |
-| `_id` | ObjectId | Khóa chính |
-| `venueId` | ObjectId (Ref `venues`) | Bắt buộc, sân cần bảo dưỡng |
-| `maintenanceDate` | String | Bắt buộc, định dạng `YYYY-MM-DD` |
-| `timeSlot` | String | Bắt buộc, khung giờ bảo dưỡng (hoặc `"ALL_DAY"`) |
-| `reason` | String | Bắt buộc, lý do bảo dưỡng (thay cỏ, sửa đèn, sơn vạch...) |
-| `status` | String | Enum: `["scheduled", "in_progress", "completed"]` |
-| `createdAt` | Date | Tự động tạo |
+## 3. Mục tiêu hệ thống
 
----
+- Tin học hóa quy trình quản lý sân thể thao.
+- Hỗ trợ tìm kiếm sân theo loại thể thao.
+- Quản lý khung giờ và bảng giá.
+- Hạn chế đặt trùng sân và khung giờ.
+- Quản lý lịch bảo dưỡng.
+- Hỗ trợ khách hàng đánh giá sân.
+- Thống kê doanh thu.
+- Đồng bộ dữ liệu giữa Website và Mobile.
+- Bảo mật thông tin và phân quyền người dùng.
 
-## 5. API Contract (18 Endpoints)
-- **Base URL:** `http://localhost:3000/api` (hoặc URL deploy HTTPS)
-- **Header xác thực:** `Authorization: Bearer <token>`
-- **Mã lỗi chung:**
-  - `400 Bad Request`: Thiếu trường bắt buộc hoặc định dạng dữ liệu sai.
-  - `401 Unauthorized`: Thiếu token hoặc token hết hạn/không hợp lệ.
-  - `403 Forbidden`: Không đủ quyền (truy cập dữ liệu của người khác hoặc API chỉ dành cho Admin).
-  - `404 Not Found`: Không tìm thấy tài nguyên theo `id`.
-  - `409 Conflict`: Trùng email đăng ký hoặc trùng khung giờ đã đặt/đang bảo dưỡng.
+## 4. Đối tượng sử dụng
 
-| STT | Method | Endpoint | Auth | Mô tả & Dữ liệu chính |
-| :--- | :--- | :--- | :--- | :--- |
-| 1 | `POST` | `/api/auth/register` | Public | Body: `{ fullName, email, password, phone }` $\rightarrow$ `201` trả `{ user, token }` |
-| 2 | `POST` | `/api/auth/login` | Public | Body: `{ email, password }` $\rightarrow$ `200` trả `{ user, token }` |
-| 3 | `GET` | `/api/profile` | User/Admin | Trả thông tin hồ sơ người dùng đang đăng nhập (`200`) |
-| 4 | `PUT` | `/api/profile` | User/Admin | Body: `{ fullName, phone, avatar }` $\rightarrow$ `200` cập nhật hồ sơ |
-| 5 | `GET` | `/api/dashboard` | Admin | Trả `{ totalVenues, totalBookings, activeBookings, totalRevenue, recentBookings }` |
-| 6 | `GET` | `/api/venues` | Public | Query: `?search=&sportType=&status=` $\rightarrow$ `200` danh sách sân |
-| 7 | `GET` | `/api/venues/:id` | Public | Query: `?date=YYYY-MM-DD` $\rightarrow$ `200` chi tiết sân + trạng thái trống từng khung giờ |
-| 8 | `POST` | `/api/venues` | Admin | Body: `{ name, sportType, location, pricePerHour, timeSlots, description }` $\rightarrow$ `201` |
-| 9 | `PUT` | `/api/venues/:id` | Admin | Body: các trường cần sửa $\rightarrow$ `200` |
-| 10 | `DELETE` | `/api/venues/:id` | Admin | Xóa sân theo ID $\rightarrow$ `200` |
-| 11 | `GET` | `/api/bookings` | User/Admin | Query: `?status=&date=` (User chỉ lấy đơn của mình; Admin lấy tất cả) |
-| 12 | `POST` | `/api/bookings` | User/Admin | Body: `{ venueId, bookingDate, timeSlot }` $\rightarrow$ kiểm tra trùng $\rightarrow$ `201` |
-| 13 | `PUT` | `/api/bookings/:id` | Owner/Admin | Body: `{ status, rating, review }` (hủy, check-in, duyệt, đánh giá) $\rightarrow$ `200` |
-| 14 | `DELETE` | `/api/bookings/:id` | Owner/Admin | Xóa lượt đặt $\rightarrow$ `200` |
-| 15 | `GET` | `/api/maintenances` | User/Admin | Query: `?venueId=&date=` $\rightarrow$ `200` danh sách lịch bảo dưỡng |
-| 16 | `POST` | `/api/maintenances` | Admin | Body: `{ venueId, maintenanceDate, timeSlot, reason }` $\rightarrow$ `201` |
-| 17 | `PUT` | `/api/maintenances/:id` | Admin | Body: `{ status, reason, timeSlot }` $\rightarrow$ `200` |
-| 18 | `DELETE` | `/api/maintenances/:id` | Admin | Xóa lịch bảo dưỡng $\rightarrow$ `200` |
+### 4.1. Quản trị viên
 
----
+Quản trị viên chịu trách nhiệm quản lý dữ liệu
+và các hoạt động nghiệp vụ của hệ thống.
 
-## 6. Postman Collection (Import trực tiếp vào Postman)
-Lưu đoạn JSON dưới đây thành file `SportVenue.postman_collection.json` hoặc import trực tiếp dạng Raw Text vào Postman:
+Chức năng:
+
+- Quản lý sân thể thao.
+- Quản lý khung giờ và giá tiền.
+- Quản lý lịch đặt sân.
+- Xác nhận và hoàn thành lịch đặt.
+- Quản lý bảo dưỡng.
+- Quản lý đánh giá.
+- Thống kê doanh thu.
+- Quản lý hồ sơ cá nhân.
+
+### 4.2. Khách hàng
+
+Khách hàng sử dụng hệ thống để tìm kiếm
+và đặt sân thể thao.
+
+Chức năng:
+
+- Đăng ký, đăng nhập.
+- Tìm kiếm sân.
+- Lọc theo loại sân.
+- Xem khung giờ trống.
+- Đặt sân.
+- Đổi lịch và hủy lịch.
+- Xác nhận đã sử dụng sân.
+- Đánh giá chất lượng sân.
+- Cập nhật thông tin cá nhân.
+
+## 5. Kiến trúc hệ thống
+
+```mermaid
+flowchart LR
+    A[Website EJS] --> B[REST API]
+    C[React Native Expo] --> B
+    B --> D[Express Framework]
+    D --> E[Controllers]
+    E --> F[Mongoose Models]
+    F --> G[(MongoDB Atlas)]
+```
+
+Hệ thống sử dụng kiến trúc MVC:
+
+- Model: định nghĩa cấu trúc và thao tác dữ liệu.
+- View: giao diện Website EJS.
+- Controller: xử lý nghiệp vụ.
+- Routes: định tuyến REST API.
+- Middleware: xác thực, phân quyền và xử lý lỗi.
+
+Ứng dụng Mobile giao tiếp trực tiếp với REST API
+thông qua Axios.
+
+## 6. Phân tích cơ sở dữ liệu
+
+Hệ thống sử dụng 6 collection MongoDB.
+
+### 6.1. Collection users
+
+| Trường | Kiểu dữ liệu | Mô tả |
+|--------|-------------|-------|
+| _id | ObjectId | Mã người dùng |
+| fullname | String | Họ và tên |
+| email | String | Email đăng nhập, duy nhất |
+| password | String | Mật khẩu đã mã hóa |
+| phone | String | Số điện thoại |
+| role | String | admin hoặc customer |
+| active | Boolean | Trạng thái tài khoản |
+| createdAt | Date | Ngày tạo |
+| updatedAt | Date | Ngày cập nhật |
+
+### 6.2. Collection courts
+
+| Trường | Kiểu dữ liệu | Mô tả |
+|--------|-------------|-------|
+| _id | ObjectId | ID sân |
+| code | String | Mã sân duy nhất |
+| name | String | Tên sân |
+| sportType | String | Loại thể thao |
+| description | String | Mô tả sân |
+| location | String | Địa chỉ |
+| image | String | Hình ảnh |
+| capacity | Number | Sức chứa |
+| status | String | Trạng thái sân |
+| createdAt | Date | Ngày tạo |
+| updatedAt | Date | Ngày cập nhật |
+
+Loại sân:
+
+- football
+- badminton
+- tennis
+- pickleball
+
+Trạng thái:
+
+- active
+- maintenance
+- inactive
+
+### 6.3. Collection timeslots
+
+| Trường | Kiểu dữ liệu | Mô tả |
+|--------|-------------|-------|
+| _id | ObjectId | ID khung giờ |
+| courtId | ObjectId | ID sân |
+| startTime | String | Giờ bắt đầu |
+| endTime | String | Giờ kết thúc |
+| price | Number | Giá khung giờ |
+| active | Boolean | Trạng thái hoạt động |
+| createdAt | Date | Ngày tạo |
+| updatedAt | Date | Ngày cập nhật |
+
+### 6.4. Collection bookings
+
+| Trường | Kiểu dữ liệu | Mô tả |
+|--------|-------------|-------|
+| _id | ObjectId | ID lịch đặt |
+| bookingCode | String | Mã đặt sân |
+| userId | ObjectId | Người đặt |
+| courtId | ObjectId | Sân thể thao |
+| timeSlotId | ObjectId | Khung giờ |
+| bookingDate | String | Ngày đặt |
+| totalPrice | Number | Tổng giá tiền |
+| note | String | Ghi chú |
+| status | String | Trạng thái lịch |
+| isReserved | Boolean | Trạng thái giữ chỗ |
+| customerConfirmed | Boolean | Khách xác nhận sử dụng |
+| createdAt | Date | Ngày tạo |
+| updatedAt | Date | Ngày cập nhật |
+
+Trạng thái lịch đặt:
+
+- pending: Chờ xác nhận.
+- confirmed: Đã xác nhận.
+- completed: Hoàn thành.
+- cancelled: Đã hủy.
+
+### 6.5. Collection maintenances
+
+| Trường | Kiểu dữ liệu | Mô tả |
+|--------|-------------|-------|
+| _id | ObjectId | ID bảo dưỡng |
+| courtId | ObjectId | ID sân |
+| startDate | Date | Thời gian bắt đầu |
+| endDate | Date | Thời gian kết thúc |
+| reason | String | Lý do bảo dưỡng |
+| cost | Number | Chi phí |
+| note | String | Ghi chú |
+| status | String | Trạng thái |
+| createdAt | Date | Ngày tạo |
+| updatedAt | Date | Ngày cập nhật |
+
+### 6.6. Collection reviews
+
+| Trường | Kiểu dữ liệu | Mô tả |
+|--------|-------------|-------|
+| _id | ObjectId | ID đánh giá |
+| userId | ObjectId | Người đánh giá |
+| courtId | ObjectId | Sân được đánh giá |
+| bookingId | ObjectId | Lịch đặt liên quan |
+| rating | Number | Số sao từ 1 đến 5 |
+| comment | String | Nhận xét |
+| createdAt | Date | Ngày tạo |
+| updatedAt | Date | Ngày cập nhật |
+
+## 7. Sơ đồ quan hệ dữ liệu
+
+```mermaid
+erDiagram
+    USERS ||--o{ BOOKINGS : dat_san
+    COURTS ||--o{ TIMESLOTS : co_khung_gio
+    COURTS ||--o{ BOOKINGS : duoc_dat
+    TIMESLOTS ||--o{ BOOKINGS : duoc_chon
+    COURTS ||--o{ MAINTENANCES : bao_duong
+    USERS ||--o{ REVIEWS : danh_gia
+    COURTS ||--o{ REVIEWS : nhan_danh_gia
+    BOOKINGS ||--o| REVIEWS : lien_ket
+```
+
+## 8. Danh sách REST API
+
+Base URL:
+
+```text
+https://finalexam-0dtl.onrender.com/api
+```
+
+### Health và Authentication
+
+| STT | Method | Endpoint | Chức năng |
+|-----|--------|----------|-----------|
+| 1 | GET | /health | Kiểm tra API |
+| 2 | POST | /auth/register | Đăng ký |
+| 3 | POST | /auth/login | Đăng nhập |
+
+### Profile
+
+| STT | Method | Endpoint | Chức năng |
+|-----|--------|----------|-----------|
+| 4 | GET | /profile | Xem hồ sơ |
+| 5 | PUT | /profile | Sửa hồ sơ |
+
+### Courts
+
+| STT | Method | Endpoint | Chức năng |
+|-----|--------|----------|-----------|
+| 6 | GET | /courts | Danh sách sân |
+| 7 | GET | /courts/:id | Chi tiết sân |
+| 8 | GET | /courts/:id/availability | Kiểm tra giờ trống |
+| 9 | POST | /courts | Thêm sân |
+| 10 | PUT | /courts/:id | Sửa sân |
+| 11 | DELETE | /courts/:id | Xóa sân |
+
+### Timeslots
+
+| STT | Method | Endpoint | Chức năng |
+|-----|--------|----------|-----------|
+| 12 | GET | /timeslots | Danh sách khung giờ |
+| 13 | GET | /timeslots/:id | Chi tiết khung giờ |
+| 14 | POST | /timeslots | Thêm khung giờ |
+| 15 | PUT | /timeslots/:id | Sửa khung giờ |
+| 16 | DELETE | /timeslots/:id | Xóa khung giờ |
+
+### Bookings
+
+| STT | Method | Endpoint | Chức năng |
+|-----|--------|----------|-----------|
+| 17 | GET | /bookings | Danh sách lịch đặt |
+| 18 | GET | /bookings/:id | Chi tiết lịch đặt |
+| 19 | POST | /bookings | Đặt sân |
+| 20 | PUT | /bookings/:id | Đổi lịch |
+| 21 | DELETE | /bookings/:id | Hủy lịch |
+| 22 | PATCH | /bookings/:id/status | Cập nhật trạng thái |
+
+### Maintenances
+
+| STT | Method | Endpoint | Chức năng |
+|-----|--------|----------|-----------|
+| 23 | GET | /maintenances | Danh sách bảo dưỡng |
+| 24 | GET | /maintenances/:id | Chi tiết bảo dưỡng |
+| 25 | POST | /maintenances | Thêm bảo dưỡng |
+| 26 | PUT | /maintenances/:id | Sửa bảo dưỡng |
+| 27 | DELETE | /maintenances/:id | Xóa bảo dưỡng |
+
+### Reviews
+
+| STT | Method | Endpoint | Chức năng |
+|-----|--------|----------|-----------|
+| 28 | GET | /reviews | Danh sách đánh giá |
+| 29 | GET | /reviews/:id | Chi tiết đánh giá |
+| 30 | POST | /reviews | Thêm đánh giá |
+| 31 | PUT | /reviews/:id | Sửa đánh giá |
+| 32 | DELETE | /reviews/:id | Xóa đánh giá |
+
+## 9. Ví dụ REST API
+
+### 9.1. Đăng nhập
+
+Method: POST
+
+Endpoint: /auth/login
 
 ```json
 {
-  "info": {
-    "name": "SportVenue REST API",
-    "schema": "[https://schema.getpostman.com/json/collection/v2.1.0/collection.json](https://schema.getpostman.com/json/collection/v2.1.0/collection.json)"
-  },
-  "variable": [
-    { "key": "baseUrl", "value": "http://localhost:3000/api" },
-    { "key": "token", "value": "" },
-    { "key": "venueId", "value": "" },
-    { "key": "bookingId", "value": "" },
-    { "key": "maintenanceId", "value": "" }
-  ],
-  "item": [
-    {
-      "name": "1. Auth & Profile",
-      "item": [
-        {
-          "name": "Register User",
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": "{{baseUrl}}/auth/register",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"fullName\": \"Nguyen Van A\",\n  \"email\": \"player1@sportarena.com\",\n  \"password\": \"Player@123\",\n  \"phone\": \"0901234567\"\n}"
-            }
-          }
-        },
-        {
-          "name": "Login (Admin / User)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const res = pm.response.json();",
-                  "if (res.token) pm.collectionVariables.set('token', res.token);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "url": "{{baseUrl}}/auth/login",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"admin@sportarena.com\",\n  \"password\": \"SportArena@Demo2026\"\n}"
-            }
-          }
-        },
-        {
-          "name": "Get Profile",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/profile"
-          }
-        },
-        {
-          "name": "Update Profile",
-          "request": {
-            "method": "PUT",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{token}}" }
-            ],
-            "url": "{{baseUrl}}/profile",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"fullName\": \"Admin SportArena\",\n  \"phone\": \"0988888888\"\n}"
-            }
-          }
-        }
-      ]
-    },
-    {
-      "name": "2. Dashboard & Venues",
-      "item": [
-        {
-          "name": "Get Dashboard Stats",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/dashboard"
-          }
-        },
-        {
-          "name": "Get All Venues",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/venues"
-          }
-        },
-        {
-          "name": "Create Venue (Admin)",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const res = pm.response.json();",
-                  "const id = res._id || (res.data && res.data._id);",
-                  "if (id) pm.collectionVariables.set('venueId', id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{token}}" }
-            ],
-            "url": "{{baseUrl}}/venues",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Sân Bóng Đá 5 Người Số 1\",\n  \"sportType\": \"football\",\n  \"location\": \"Khu Thể Thao Trung Tâm\",\n  \"pricePerHour\": 300000,\n  \"timeSlots\": [\"07:00-08:30\", \"17:30-19:00\", \"19:00-20:30\"],\n  \"description\": \"Cỏ nhân tạo chuẩn FIFA, đèn LED ban đêm\"\n}"
-            }
-          }
-        },
-        {
-          "name": "Get Venue Detail",
-          "request": {
-            "method": "GET",
-            "url": "{{baseUrl}}/venues/{{venueId}}?date=2026-12-20"
-          }
-        },
-        {
-          "name": "Update Venue",
-          "request": {
-            "method": "PUT",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{token}}" }
-            ],
-            "url": "{{baseUrl}}/venues/{{venueId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"pricePerHour\": 350000\n}"
-            }
-          }
-        },
-        {
-          "name": "Delete Venue",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/venues/{{venueId}}"
-          }
-        }
-      ]
-    },
-    {
-      "name": "3. Bookings",
-      "item": [
-        {
-          "name": "Get Bookings",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/bookings"
-          }
-        },
-        {
-          "name": "Create Booking",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const res = pm.response.json();",
-                  "const id = res._id || (res.data && res.data._id);",
-                  "if (id) pm.collectionVariables.set('bookingId', id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{token}}" }
-            ],
-            "url": "{{baseUrl}}/bookings",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"venueId\": \"{{venueId}}\",\n  \"bookingDate\": \"2026-12-20\",\n  \"timeSlot\": \"17:30-19:00\"\n}"
-            }
-          }
-        },
-        {
-          "name": "Update Booking Status / Review",
-          "request": {
-            "method": "PUT",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{token}}" }
-            ],
-            "url": "{{baseUrl}}/bookings/{{bookingId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"completed\",\n  \"rating\": 5,\n  \"review\": \"Sân đẹp, mặt cỏ êm\"\n}"
-            }
-          }
-        },
-        {
-          "name": "Delete Booking",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/bookings/{{bookingId}}"
-          }
-        }
-      ]
-    },
-    {
-      "name": "4. Maintenances",
-      "item": [
-        {
-          "name": "Get Maintenances",
-          "request": {
-            "method": "GET",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/maintenances"
-          }
-        },
-        {
-          "name": "Create Maintenance",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "const res = pm.response.json();",
-                  "const id = res._id || (res.data && res.data._id);",
-                  "if (id) pm.collectionVariables.set('maintenanceId', id);"
-                ]
-              }
-            }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{token}}" }
-            ],
-            "url": "{{baseUrl}}/maintenances",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"venueId\": \"{{venueId}}\",\n  \"maintenanceDate\": \"2026-12-25\",\n  \"timeSlot\": \"07:00-08:30\",\n  \"reason\": \"Bảo dưỡng định kỳ hệ thống đèn chiếu sáng\"\n}"
-            }
-          }
-        },
-        {
-          "name": "Update Maintenance",
-          "request": {
-            "method": "PUT",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{token}}" }
-            ],
-            "url": "{{baseUrl}}/maintenances/{{maintenanceId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"completed\"\n}"
-            }
-          }
-        },
-        {
-          "name": "Delete Maintenance",
-          "request": {
-            "method": "DELETE",
-            "header": [{ "key": "Authorization", "value": "Bearer {{token}}" }],
-            "url": "{{baseUrl}}/maintenances/{{maintenanceId}}"
-          }
-        }
-      ]
-    }
-  ]
+  "email": "EMAIL_DEMO",
+  "password": "PASSWORD_DEMO"
 }
+```
+
+Backend xác thực tài khoản và trả JWT Token.
+
+### 9.2. Tạo sân
+
+Method: POST
+
+Endpoint: /courts
+
+```json
+{
+  "code": "SA01",
+  "name": "Sân bóng đá mini",
+  "sportType": "football",
+  "location": "Khu thể thao mẫu",
+  "capacity": 10,
+  "status": "active"
+}
+```
+
+Yêu cầu quyền admin.
+
+### 9.3. Tạo khung giờ
+
+Method: POST
+
+Endpoint: /timeslots
+
+```json
+{
+  "courtId": "ID_SAN",
+  "startTime": "17:00",
+  "endTime": "18:00",
+  "price": 150000
+}
+```
+
+### 9.4. Đặt sân
+
+Method: POST
+
+Endpoint: /bookings
+
+```json
+{
+  "courtId": "ID_SAN",
+  "timeSlotId": "ID_KHUNG_GIO",
+  "bookingDate": "YYYY-MM-DD",
+  "note": "Đặt sân tập luyện"
+}
+```
+
+Ngày đặt phải hợp lệ và chưa qua thời gian bắt đầu.
+
+### 9.5. Cập nhật trạng thái
+
+Method: PATCH
+
+Endpoint: /bookings/:id/status
+
+```json
+{
+  "status": "confirmed"
+}
+```
+
+Quyền và thời điểm chuyển trạng thái được kiểm tra
+tại Backend.
+
+### 9.6. Đánh giá sân
+
+Method: POST
+
+Endpoint: /reviews
+
+```json
+{
+  "bookingId": "ID_LICH_DAT",
+  "rating": 5,
+  "comment": "Sân đẹp và dịch vụ tốt"
+}
+```
+
+Chỉ được đánh giá lịch thuộc sở hữu khách hàng,
+đã hoàn thành và đã được xác nhận sử dụng.
+
+## 10. Phân quyền và bảo mật
+
+### Xác thực
+
+Hệ thống sử dụng JWT để xác thực người dùng.
+
+```text
+Authorization: Bearer <token>
+```
+
+### Phân quyền
+
+- Admin: quản lý dữ liệu và nghiệp vụ hệ thống.
+- Customer: quản lý lịch đặt và hồ sơ của bản thân.
+
+### Bảo mật
+
+- Mã hóa mật khẩu bằng bcryptjs.
+- Kiểm tra JWT Token.
+- Phân quyền Middleware.
+- Giới hạn yêu cầu đăng nhập.
+- Kiểm tra dữ liệu đầu vào.
+- Không đưa file .env thật lên GitHub.
+- Sử dụng HTTPS khi triển khai.
+- Lưu token Mobile bằng SecureStore.
+
+## 11. Luồng đặt sân
+
+```mermaid
+flowchart TD
+    A[Khách hàng đăng nhập] --> B[Tìm sân]
+    B --> C[Chọn ngày]
+    C --> D[Kiểm tra khung giờ trống]
+    D --> E{Khung giờ khả dụng?}
+    E -- Không --> C
+    E -- Có --> F[Tạo lịch đặt]
+    F --> G[Chờ xác nhận]
+    G --> H[Admin xác nhận]
+    H --> I[Sử dụng sân]
+    I --> J[Hoàn thành]
+    J --> K[Khách xác nhận sử dụng]
+    K --> L[Đánh giá sân]
+```
+
+Backend kiểm tra sân, khung giờ, ngày đặt,
+trạng thái hoạt động và lịch bảo dưỡng.
+
+MongoDB sử dụng unique index có điều kiện
+để hạn chế đặt trùng cùng sân, ngày và khung giờ.
+
+Các trường hợp đồng thời phức tạp vẫn cần
+được kiểm thử khi triển khai thực tế.
+
+## 12. Thiết kế Website
+
+Website được xây dựng bằng EJS, CSS và JavaScript.
+
+Các trang chức năng:
+
+1. Tổng quan.
+2. Quản lý sân thể thao.
+3. Quản lý khung giờ.
+4. Quản lý lịch đặt sân.
+5. Quản lý bảo dưỡng.
+6. Đánh giá sân.
+7. Hồ sơ cá nhân.
+
+Giao diện sử dụng chung layout quản trị,
+có thanh điều hướng và đường dẫn riêng
+cho từng chức năng.
+
+## 13. Thiết kế ứng dụng Android
+
+Ứng dụng sử dụng React Native và Expo.
+
+Các màn hình:
+
+- LoginScreen.
+- HomeScreen.
+- CourtScreen.
+- BookingScreen.
+- BookingsScreen.
+- ReviewScreen.
+- ProfileScreen.
+
+LoginScreen hỗ trợ cả đăng nhập và đăng ký.
+
+Ứng dụng sử dụng Stack Navigation, Axios
+và Expo SecureStore.
+
+### Tính năng thiết bị
+
+Sử dụng React Native Vibration để điện thoại rung
+khi đặt sân hoặc cập nhật lịch đặt thành công.
+
+## 14. Kiểm thử phần mềm
+
+| Mã | Nội dung kiểm thử | Kết quả mong đợi |
+|----|------------------|------------------|
+| TC01 | Đăng nhập đúng | HTTP 200 |
+| TC02 | Sai mật khẩu | HTTP 401 |
+| TC03 | Không có token | HTTP 401 |
+| TC04 | Khách tạo sân | HTTP 403 |
+| TC05 | Admin tạo sân | HTTP 201 |
+| TC06 | Cập nhật sân | HTTP 200 |
+| TC07 | Xóa sân chưa liên kết | HTTP 200 |
+| TC08 | Tạo khung giờ | HTTP 201 |
+| TC09 | Đặt sân hợp lệ | HTTP 201 |
+| TC10 | Đặt trùng lịch | HTTP 409 |
+| TC11 | Hủy lịch | HTTP 200 |
+| TC12 | Ngày không hợp lệ | HTTP 400 |
+| TC13 | ID không tồn tại | HTTP 404 |
+| TC14 | Tạo bảo dưỡng | HTTP 201 |
+| TC15 | Đánh giá sân hợp lệ | HTTP 201 |
+| TC16 | Cập nhật hồ sơ | HTTP 200 |
+| TC17 | Mất kết nối mạng | Hiển thị lỗi và thử lại |
+| TC18 | Đặt sân trên Mobile | Hiển thị thành công và rung |
+| TC19 | Cài APK Android | Khởi động được ứng dụng |
+
+Kết quả thực tế được xác nhận sau khi thực hiện
+kiểm thử và thu thập ảnh minh chứng.
+
+## 15. Triển khai hệ thống
+
+Backend được triển khai bằng Render:
+
+https://finalexam-0dtl.onrender.com
+
+Cơ sở dữ liệu sử dụng MongoDB Atlas.
+
+Ứng dụng Mobile kết nối REST API thông qua HTTPS.
+
+Tệp APK được build bằng Expo EAS Build.
+
+## 16. Đánh giá và hướng phát triển
+
+Hệ thống hỗ trợ các nghiệp vụ quản lý và đặt
+sân thể thao, đồng bộ dữ liệu giữa Website
+và ứng dụng Android.
+
+Hướng phát triển:
+
+- Thanh toán trực tuyến.
+- Thông báo nhắc lịch.
+- Tìm sân bằng vị trí GPS.
+- QR xác nhận sử dụng sân.
+- Báo cáo doanh thu nâng cao.
+- Quản lý ưu đãi khách hàng.
+
+## 17. Kết luận
+
+SPORT ARENA là dự án kết thúc môn NodeJS
+và React Native theo chủ đề 31 – Sport Venue.
+
+Dự án vận dụng kiến thức về REST API, MongoDB,
+xác thực JWT, phân quyền, MVC và lập trình
+ứng dụng di động đa nền tảng.
+
+---
+
+SPORT ARENA – SMART BOOKING SYSTEM
+
+FINAL EXAM – TOPIC 31
