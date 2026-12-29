@@ -1,16 +1,8 @@
-
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  StyleSheet,
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
+  View, Text, TextInput, TouchableOpacity,
+  StyleSheet, ActivityIndicator, Alert,
+  KeyboardAvoidingView, Platform, ScrollView
 } from 'react-native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -19,52 +11,57 @@ import api from '../services/apiService';
 import { COLORS } from '../config/theme';
 
 export default function LoginScreen({ onLogin }) {
+  const [registerMode, setRegisterMode] = useState(false);
+  const [fullname, setFullname] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const handleLogin = async () => {
+  async function submit() {
     if (!email.trim() || !password) {
-      Alert.alert(
-        'Thông báo',
-        'Vui lòng nhập email và mật khẩu'
-      );
+      Alert.alert('Thông báo', 'Vui lòng nhập email và mật khẩu');
+      return;
+    }
+
+    if (registerMode && (!fullname.trim() || password.length < 8)) {
+      Alert.alert('Thông báo', 'Nhập họ tên và mật khẩu tối thiểu 8 ký tự');
       return;
     }
 
     try {
       setLoading(true);
 
-      const response = await api.post('/auth/login', {
-        email: email.trim(),
-        password,
-      });
+      const result = await api.post(
+        registerMode ? '/auth/register' : '/auth/login',
+        {
+          email: email.trim(),
+          password,
+          ...(registerMode
+            ? { fullname: fullname.trim(), phone: phone.trim() }
+            : {})
+        }
+      );
 
-      const result = response.data;
+      const data = result.data;
 
-      const token = result.token || result.data?.token;
-      const user = result.user || result.data?.user;
-
-      if (!token) {
-        throw new Error('Không nhận được token');
+      if (!data.token || !data.user) {
+        throw new Error('Không nhận được thông tin đăng nhập');
       }
 
-      await SecureStore.setItemAsync('token', token);
+      await SecureStore.setItemAsync('token', data.token);
+      await SecureStore.setItemAsync('user', JSON.stringify(data.user));
 
-      if (user) {
-        await SecureStore.setItemAsync(
-          'user',
-          JSON.stringify(user)
-        );
-      }
+      Alert.alert(
+        'Thành công',
+        registerMode ? 'Đăng ký thành công!' : 'Đăng nhập thành công!'
+      );
 
-      Alert.alert('Thành công', 'Đăng nhập thành công!');
       onLogin?.();
-
     } catch (error) {
       Alert.alert(
-        'Đăng nhập thất bại',
+        registerMode ? 'Đăng ký thất bại' : 'Đăng nhập thất bại',
         error.response?.data?.message ||
         error.message ||
         'Không thể kết nối máy chủ'
@@ -72,7 +69,27 @@ export default function LoginScreen({ onLogin }) {
     } finally {
       setLoading(false);
     }
-  };
+  }
+
+  function field(label, icon, value, setter, placeholder, options = {}) {
+    return (
+      <>
+        <Text style={styles.label}>{label}</Text>
+        <View style={styles.inputBox}>
+          <Ionicons name={icon} size={22} color={COLORS.muted} />
+          <TextInput
+            style={styles.input}
+            value={value}
+            onChangeText={setter}
+            placeholder={placeholder}
+            placeholderTextColor={COLORS.muted}
+            editable={!loading}
+            {...options}
+          />
+        </View>
+      </>
+    );
+  }
 
   return (
     <KeyboardAvoidingView
@@ -84,54 +101,40 @@ export default function LoginScreen({ onLogin }) {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.logoBox}>
-          <Ionicons
-            name="trophy"
-            size={46}
-            color={COLORS.primary}
-          />
+          <Ionicons name="trophy" size={46} color={COLORS.primary} />
         </View>
 
         <Text style={styles.brand}>SPORT ARENA</Text>
-        <Text style={styles.slogan}>
-          PLAY HARD • BOOK SMART
-        </Text>
+        <Text style={styles.slogan}>PLAY HARD • BOOK SMART</Text>
 
         <Text style={styles.heading}>
-          Chào mừng trở lại!
+          {registerMode ? 'Tạo tài khoản' : 'Chào mừng trở lại!'}
         </Text>
 
         <Text style={styles.subtitle}>
-          Đăng nhập để bắt đầu hành trình thể thao.
+          {registerMode
+            ? 'Đăng ký để bắt đầu đặt sân thể thao.'
+            : 'Đăng nhập để bắt đầu hành trình thể thao.'}
         </Text>
 
-        <Text style={styles.label}>ĐỊA CHỈ EMAIL</Text>
+        {registerMode && (
+          <>
+            {field('HỌ TÊN', 'person-outline', fullname, setFullname, 'Nhập họ tên')}
+            {field('SỐ ĐIỆN THOẠI', 'call-outline', phone, setPhone, 'Nhập số điện thoại', {
+              keyboardType: 'phone-pad'
+            })}
+          </>
+        )}
 
-        <View style={styles.inputBox}>
-          <Ionicons
-            name="mail-outline"
-            size={22}
-            color={COLORS.muted}
-          />
-
-          <TextInput
-            style={styles.input}
-            placeholder="Nhập email của bạn"
-            placeholderTextColor={COLORS.muted}
-            value={email}
-            onChangeText={setEmail}
-            autoCapitalize="none"
-            keyboardType="email-address"
-          />
-        </View>
+        {field('ĐỊA CHỈ EMAIL', 'mail-outline', email, setEmail, 'Nhập email', {
+          keyboardType: 'email-address',
+          autoCapitalize: 'none'
+        })}
 
         <Text style={styles.label}>MẬT KHẨU</Text>
 
         <View style={styles.inputBox}>
-          <Ionicons
-            name="lock-closed-outline"
-            size={22}
-            color={COLORS.muted}
-          />
+          <Ionicons name="lock-closed-outline" size={22} color={COLORS.muted} />
 
           <TextInput
             style={styles.input}
@@ -140,11 +143,10 @@ export default function LoginScreen({ onLogin }) {
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
+            editable={!loading}
           />
 
-          <TouchableOpacity
-            onPress={() => setShowPassword(!showPassword)}
-          >
+          <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
             <Ionicons
               name={showPassword ? 'eye-off-outline' : 'eye-outline'}
               size={23}
@@ -155,27 +157,33 @@ export default function LoginScreen({ onLogin }) {
 
         <TouchableOpacity
           style={[styles.button, loading && { opacity: 0.6 }]}
-          onPress={handleLogin}
+          onPress={submit}
           disabled={loading}
         >
           {loading ? (
             <ActivityIndicator color={COLORS.background} />
           ) : (
             <Text style={styles.buttonText}>
-              ĐĂNG NHẬP
+              {registerMode ? 'ĐĂNG KÝ' : 'ĐĂNG NHẬP'}
             </Text>
           )}
         </TouchableOpacity>
 
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>
-            SPORT ARENA © 2026
+        <TouchableOpacity
+          style={styles.switchButton}
+          disabled={loading}
+          onPress={() => setRegisterMode(!registerMode)}
+        >
+          <Text style={styles.switchText}>
+            {registerMode
+              ? 'Đã có tài khoản? Đăng nhập'
+              : 'Chưa có tài khoản? Đăng ký'}
           </Text>
-          <Text style={styles.footerBrand}>
-            SMART SPORT BOOKING SYSTEM
-          </Text>
-        </View>
+        </TouchableOpacity>
 
+        <Text style={styles.footer}>
+          SPORT ARENA © 2026
+        </Text>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -184,13 +192,13 @@ export default function LoginScreen({ onLogin }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.background,
+    backgroundColor: COLORS.background
   },
   content: {
     flexGrow: 1,
     justifyContent: 'center',
     padding: 26,
-    paddingTop: 60,
+    paddingTop: 60
   },
   logoBox: {
     width: 86,
@@ -201,7 +209,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: COLORS.primary,
+    borderColor: COLORS.primary
   },
   brand: {
     fontSize: 32,
@@ -209,7 +217,7 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     textAlign: 'center',
     marginTop: 18,
-    letterSpacing: 2,
+    letterSpacing: 2
   },
   slogan: {
     color: COLORS.muted,
@@ -217,26 +225,25 @@ const styles = StyleSheet.create({
     fontSize: 11,
     letterSpacing: 2,
     marginTop: 8,
-    marginBottom: 45,
+    marginBottom: 35
   },
   heading: {
     color: COLORS.white,
     fontSize: 26,
     fontWeight: 'bold',
-    marginBottom: 8,
+    marginBottom: 8
   },
   subtitle: {
     color: COLORS.muted,
     fontSize: 14,
     lineHeight: 22,
-    marginBottom: 30,
+    marginBottom: 30
   },
   label: {
     color: COLORS.text,
     fontSize: 12,
     fontWeight: '700',
-    letterSpacing: 1,
-    marginBottom: 10,
+    marginBottom: 10
   },
   inputBox: {
     flexDirection: 'row',
@@ -247,39 +254,36 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 16,
     height: 60,
-    marginBottom: 23,
-    gap: 12,
+    marginBottom: 20,
+    gap: 12
   },
   input: {
     flex: 1,
-    fontSize: 15,
     color: COLORS.white,
+    fontSize: 15
   },
   button: {
     backgroundColor: COLORS.primary,
-    borderRadius: 14,
     padding: 19,
-    alignItems: 'center',
-    marginTop: 8,
+    borderRadius: 14,
+    alignItems: 'center'
   },
   buttonText: {
     fontSize: 16,
     fontWeight: '900',
-    color: COLORS.background,
-    letterSpacing: 1,
+    color: COLORS.background
+  },
+  switchButton: {
+    padding: 20,
+    alignItems: 'center'
+  },
+  switchText: {
+    color: COLORS.primary,
+    fontWeight: '700'
   },
   footer: {
-    alignItems: 'center',
-    marginTop: 50,
-  },
-  footerText: {
     color: COLORS.muted,
-    fontSize: 12,
-  },
-  footerBrand: {
-    color: COLORS.primary,
-    fontSize: 10,
-    letterSpacing: 1,
-    marginTop: 6,
-  },
+    textAlign: 'center',
+    marginTop: 25
+  }
 });
