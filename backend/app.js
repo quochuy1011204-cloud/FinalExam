@@ -12,7 +12,6 @@ const bookingRoutes = require('./routes/bookingRoutes');
 const maintenanceRoutes = require('./routes/maintenanceRoutes');
 const reviewRoutes = require('./routes/reviewRoutes');
 
-
 const app = express();
 
 app.use(cors());
@@ -26,12 +25,21 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 
-// Website
-app.get('/', (req, res) => {
+// Đường dẫn Website
+app.get([
+    '/',
+    '/dashboard',
+    '/courts',
+    '/timeslots',
+    '/bookings',
+    '/maintenances',
+    '/reviews',
+    '/profile'
+], (req, res) => {
     res.render('dashboard');
 });
 
-// API Health
+// Kiểm tra trạng thái API
 app.get('/api/health', (req, res) => {
     res.status(200).json({
         success: true,
@@ -42,21 +50,16 @@ app.get('/api/health', (req, res) => {
     });
 });
 
-// API Authentication
+// REST API
 app.use('/api/auth', authRoutes);
-
-// API Profile
 app.use('/api/profile', profileRoutes);
-
 app.use('/api/courts', courtRoutes);
-
 app.use('/api/timeslots', timeSlotRoutes);
-
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/maintenances', maintenanceRoutes);
 app.use('/api/reviews', reviewRoutes);
 
-// Xử lý 404
+// Middleware 404
 app.use((req, res) => {
     res.status(404).json({
         success: false,
@@ -64,7 +67,7 @@ app.use((req, res) => {
     });
 });
 
-// Xử lý lỗi
+// Middleware xử lý lỗi
 app.use((err, req, res, next) => {
     console.error(err.message);
 
