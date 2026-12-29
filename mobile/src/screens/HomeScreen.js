@@ -1,23 +1,20 @@
-
-import React, { useEffect, useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
-  View,
-  Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  Alert,
+  View, Text, StyleSheet, ScrollView,
+  TouchableOpacity, Alert
 } from 'react-native';
+
 import { Ionicons } from '@expo/vector-icons';
 import * as SecureStore from 'expo-secure-store';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { COLORS } from '../config/theme';
+import { useFocusEffect } from '@react-navigation/native';
+import { COLORS as C } from '../config/theme';
 
 const categories = [
-  { id: 1, name: 'Bóng đá', icon: '⚽' },
-  { id: 2, name: 'Cầu lông', icon: '🏸' },
-  { id: 3, name: 'Tennis', icon: '🎾' },
-  { id: 4, name: 'Bóng rổ', icon: '🏀' },
+  { name: 'Bóng đá', icon: '⚽', type: 'football' },
+  { name: 'Cầu lông', icon: '🏸', type: 'badminton' },
+  { name: 'Tennis', icon: '🎾', type: 'tennis' },
+  { name: 'Pickleball', icon: '🏓', type: 'pickleball' }
 ];
 
 const features = [
@@ -25,184 +22,132 @@ const features = [
     name: 'Lịch đặt sân',
     description: 'Quản lý lịch đặt của bạn',
     icon: 'calendar-outline',
-    screen: 'Bookings',
+    screen: 'Bookings'
   },
   {
     name: 'Tìm sân thể thao',
     description: 'Khám phá sân phù hợp',
     icon: 'search-outline',
-    screen: 'Courts',
+    screen: 'Courts'
   },
   {
     name: 'Hồ sơ cá nhân',
     description: 'Thông tin tài khoản',
     icon: 'person-outline',
-    screen: 'Profile',
-  },
+    screen: 'Profile'
+  }
 ];
 
 export default function HomeScreen({ navigation, onLogout }) {
   const [user, setUser] = useState(null);
 
-  useEffect(() => {
-    const loadUser = async () => {
-      try {
-        const data = await SecureStore.getItemAsync('user');
-
-        if (data) {
-          setUser(JSON.parse(data));
+  useFocusEffect(
+    useCallback(() => {
+      async function loadUser() {
+        try {
+          const data = await SecureStore.getItemAsync('user');
+          if (data) setUser(JSON.parse(data));
+        } catch (error) {
+          console.log(error.message);
         }
-      } catch (error) {
-        console.log(error.message);
       }
-    };
 
-    loadUser();
-  }, []);
+      loadUser();
+    }, [])
+  );
 
-  const openScreen = (screen) => {
-    if (navigation) {
-      navigation.navigate(screen);
-    } else {
-      Alert.alert(
-        'SPORT ARENA',
-        'Chức năng sẽ được hoàn thiện ở bước tiếp theo.'
-      );
-    }
-  };
-
-  const handleLogout = () => {
-    Alert.alert(
-      'Đăng xuất',
-      'Bạn có muốn đăng xuất khỏi ứng dụng?',
-      [
-        { text: 'Hủy', style: 'cancel' },
-        {
-          text: 'Đăng xuất',
-          style: 'destructive',
-          onPress: onLogout,
-        },
-      ]
-    );
-  };
+  function logout() {
+    Alert.alert('Đăng xuất', 'Bạn muốn đăng xuất khỏi ứng dụng?', [
+      { text: 'Hủy', style: 'cancel' },
+      { text: 'Đăng xuất', style: 'destructive', onPress: onLogout }
+    ]);
+  }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <View style={styles.logo}>
-          <Ionicons
-            name="trophy"
-            size={28}
-            color={COLORS.primary}
-          />
+    <SafeAreaView style={s.container}>
+      <View style={s.header}>
+        <View style={s.logo}>
+          <Ionicons name="trophy" size={28} color={C.primary} />
         </View>
 
         <View style={{ flex: 1 }}>
-          <Text style={styles.brand}>SPORT ARENA</Text>
-          <Text style={styles.slogan}>
-            PLAY HARD • BOOK SMART
-          </Text>
+          <Text style={s.brand}>SPORT ARENA</Text>
+          <Text style={s.slogan}>PLAY HARD • BOOK SMART</Text>
         </View>
 
-        <TouchableOpacity onPress={handleLogout}>
-          <Ionicons
-            name="log-out-outline"
-            size={28}
-            color={COLORS.primary}
-          />
+        <TouchableOpacity onPress={logout}>
+          <Ionicons name="log-out-outline" size={28} color={C.primary} />
         </TouchableOpacity>
       </View>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.content}
-      >
-        <Text style={styles.heading}>
-          Xin chào, {user?.fullName || user?.fullname || user?.name || 'người chơi'}! 👋
+      <ScrollView contentContainerStyle={s.content}>
+        <Text style={s.heading}>
+          Xin chào, {user?.fullname || 'người chơi'}! 👋
         </Text>
 
-        <Text style={styles.subtitle}>
+        <Text style={s.subtitle}>
           Hôm nay bạn muốn chơi môn gì?
         </Text>
 
-        <View style={styles.hero}>
-          <Text style={styles.heroLabel}>
-            SPORT ARENA / 2026
-          </Text>
+        <View style={s.hero}>
+          <Text style={s.heroLabel}>SPORT ARENA / 2026</Text>
 
-          <Ionicons
-            name="trophy-outline"
-            size={65}
-            color={COLORS.primary}
-          />
+          <Ionicons name="trophy-outline" size={65} color={C.primary} />
 
-          <Text style={styles.heroTitle}>
-            SẴN SÀNG RA SÂN?
-          </Text>
+          <Text style={s.heroTitle}>SẴN SÀNG RA SÂN?</Text>
 
-          <Text style={styles.heroDescription}>
+          <Text style={s.subtitle}>
             Đặt sân dễ dàng. Trải nghiệm hết mình.
           </Text>
 
           <TouchableOpacity
-            style={styles.primaryButton}
-            onPress={() => openScreen('Courts')}
+            style={s.primaryButton}
+            onPress={() =>
+              navigation.navigate('Courts', { sportType: 'all' })
+            }
           >
-            <Text style={styles.primaryButtonText}>
-              ĐẶT SÂN NGAY
-            </Text>
-            <Ionicons
-              name="arrow-forward"
-              size={20}
-              color={COLORS.background}
-            />
+            <Text style={s.primaryText}>ĐẶT SÂN NGAY</Text>
+
+            <Ionicons name="arrow-forward" size={20} color={C.background} />
           </TouchableOpacity>
         </View>
 
-        <Text style={styles.sectionTitle}>
-          Danh mục thể thao
-        </Text>
+        <Text style={s.sectionTitle}>Danh mục thể thao</Text>
 
-        <View style={styles.categoryRow}>
-          {categories.map((item) => (
+        <View style={s.categoryRow}>
+          {categories.map(item => (
             <TouchableOpacity
-              key={item.id}
-              style={styles.category}
-              onPress={() => openScreen('Courts')}
+              key={item.type}
+              style={s.category}
+              onPress={() =>
+                navigation.navigate('Courts', { sportType: item.type })
+              }
             >
-              <Text style={styles.categoryIcon}>
-                {item.icon}
-              </Text>
-              <Text style={styles.categoryText}>
-                {item.name}
-              </Text>
+              <Text style={s.categoryIcon}>{item.icon}</Text>
+              <Text style={s.categoryText}>{item.name}</Text>
             </TouchableOpacity>
           ))}
         </View>
 
-        <Text style={styles.sectionTitle}>
-          Tiện ích của bạn
-        </Text>
+        <Text style={s.sectionTitle}>Tiện ích của bạn</Text>
 
-        {features.map((item) => (
+        {features.map(item => (
           <TouchableOpacity
             key={item.screen}
-            style={styles.feature}
-            onPress={() => openScreen(item.screen)}
+            style={s.feature}
+            onPress={() =>
+              navigation.navigate(item.screen, item.screen === 'Courts'
+                ? { sportType: 'all' }
+                : undefined)
+            }
           >
-            <View style={styles.featureIcon}>
-              <Ionicons
-                name={item.icon}
-                size={25}
-                color={COLORS.primary}
-              />
+            <View style={s.featureIcon}>
+              <Ionicons name={item.icon} size={25} color={C.primary} />
             </View>
 
             <View style={{ flex: 1 }}>
-              <Text style={styles.featureTitle}>
-                {item.name}
-              </Text>
-              <Text style={styles.featureDescription}>
+              <Text style={s.featureTitle}>{item.name}</Text>
+              <Text style={s.featureDescription}>
                 {item.description}
               </Text>
             </View>
@@ -210,53 +155,39 @@ export default function HomeScreen({ navigation, onLogout }) {
             <Ionicons
               name="chevron-forward"
               size={20}
-              color={COLORS.muted}
+              color={C.muted}
             />
           </TouchableOpacity>
         ))}
 
-        <Text style={styles.footer}>
-          SPORT ARENA © 2026
-        </Text>
+        <Text style={s.footer}>SPORT ARENA © 2026</Text>
       </ScrollView>
 
-      <View style={styles.bottomBar}>
+      <View style={s.bottomBar}>
         {[
           { name: 'Trang chủ', icon: 'home', screen: 'Home' },
           { name: 'Tìm sân', icon: 'search-outline', screen: 'Courts' },
           { name: 'Lịch đặt', icon: 'calendar-outline', screen: 'Bookings' },
-          { name: 'Cá nhân', icon: 'person-outline', screen: 'Profile' },
-        ].map((item) => (
+          { name: 'Cá nhân', icon: 'person-outline', screen: 'Profile' }
+        ].map(item => (
           <TouchableOpacity
             key={item.screen}
-            style={styles.tab}
+            style={s.tab}
             onPress={() => {
               if (item.screen !== 'Home') {
-                openScreen(item.screen);
+                navigation.navigate(
+                  item.screen,
+                  item.screen === 'Courts' ? { sportType: 'all' } : undefined
+                );
               }
             }}
           >
             <Ionicons
               name={item.icon}
               size={23}
-              color={
-                item.screen === 'Home'
-                  ? COLORS.primary
-                  : COLORS.muted
-              }
+              color={item.screen === 'Home' ? C.primary : C.muted}
             />
-            <Text
-              style={{
-                fontSize: 10,
-                marginTop: 5,
-                color:
-                  item.screen === 'Home'
-                    ? COLORS.primary
-                    : COLORS.muted,
-              }}
-            >
-              {item.name}
-            </Text>
+            <Text style={s.tabText}>{item.name}</Text>
           </TouchableOpacity>
         ))}
       </View>
@@ -264,10 +195,10 @@ export default function HomeScreen({ navigation, onLogout }) {
   );
 }
 
-const styles = StyleSheet.create({
+const s = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.background,
+    backgroundColor: C.background
   },
   header: {
     flexDirection: 'row',
@@ -275,148 +206,144 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 12,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
+    borderBottomColor: C.border
   },
   logo: {
     width: 48,
     height: 48,
     borderRadius: 14,
-    backgroundColor: COLORS.card,
+    backgroundColor: C.card,
     justifyContent: 'center',
-    alignItems: 'center',
+    alignItems: 'center'
   },
   brand: {
     fontSize: 22,
     fontWeight: '900',
-    color: COLORS.primary,
-    letterSpacing: 1,
+    color: C.primary
   },
   slogan: {
     fontSize: 9,
-    color: COLORS.muted,
-    letterSpacing: 1,
-    marginTop: 3,
+    color: C.muted,
+    marginTop: 3
   },
   content: {
     padding: 20,
-    paddingBottom: 30,
+    paddingBottom: 30
   },
   heading: {
     fontSize: 24,
-    fontWeight: 'bold',
-    color: COLORS.white,
+    color: C.white,
+    fontWeight: 'bold'
   },
   subtitle: {
-    color: COLORS.muted,
+    color: C.muted,
     marginTop: 7,
-    marginBottom: 23,
+    marginBottom: 18
   },
   hero: {
-    backgroundColor: COLORS.card,
+    backgroundColor: C.card,
     padding: 23,
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    gap: 12,
+    borderColor: C.border,
+    gap: 12
   },
   heroLabel: {
-    color: COLORS.primary,
+    color: C.primary,
     fontSize: 11,
     fontWeight: 'bold',
-    letterSpacing: 2,
+    letterSpacing: 2
   },
   heroTitle: {
-    color: COLORS.white,
+    color: C.white,
     fontSize: 29,
-    fontWeight: '900',
-  },
-  heroDescription: {
-    color: COLORS.muted,
-    lineHeight: 22,
+    fontWeight: '900'
   },
   primaryButton: {
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
-    backgroundColor: COLORS.primary,
+    backgroundColor: C.primary,
     padding: 16,
     borderRadius: 12,
-    gap: 12,
-    marginTop: 5,
+    gap: 12
   },
-  primaryButtonText: {
-    color: COLORS.background,
-    fontWeight: '900',
-    fontSize: 15,
+  primaryText: {
+    color: C.background,
+    fontWeight: '900'
   },
   sectionTitle: {
     fontSize: 20,
-    color: COLORS.white,
     fontWeight: 'bold',
+    color: C.white,
     marginTop: 27,
-    marginBottom: 15,
+    marginBottom: 15
   },
   categoryRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 8
   },
   category: {
     flex: 1,
-    backgroundColor: COLORS.card,
+    backgroundColor: C.card,
     borderRadius: 14,
     paddingVertical: 16,
-    alignItems: 'center',
+    alignItems: 'center'
   },
   categoryIcon: {
-    fontSize: 28,
+    fontSize: 28
   },
   categoryText: {
-    color: COLORS.white,
+    color: C.white,
     fontSize: 11,
-    marginTop: 8,
+    marginTop: 8
   },
   feature: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.card,
+    backgroundColor: C.card,
     padding: 14,
     borderRadius: 15,
     gap: 12,
-    marginBottom: 12,
+    marginBottom: 12
   },
   featureIcon: {
     width: 45,
     height: 45,
-    backgroundColor: COLORS.background,
+    backgroundColor: C.background,
     borderRadius: 12,
     justifyContent: 'center',
-    alignItems: 'center',
+    alignItems: 'center'
   },
   featureTitle: {
-    color: COLORS.white,
+    color: C.white,
     fontSize: 16,
-    fontWeight: 'bold',
+    fontWeight: 'bold'
   },
   featureDescription: {
-    color: COLORS.muted,
+    color: C.muted,
     fontSize: 12,
-    marginTop: 5,
+    marginTop: 5
   },
   footer: {
-    color: COLORS.muted,
-    fontSize: 11,
+    color: C.muted,
     textAlign: 'center',
-    marginTop: 20,
+    marginTop: 20
   },
   bottomBar: {
     flexDirection: 'row',
     paddingVertical: 12,
-    backgroundColor: COLORS.surface,
+    backgroundColor: C.surface,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    borderTopColor: C.border
   },
   tab: {
     flex: 1,
-    alignItems: 'center',
+    alignItems: 'center'
   },
+  tabText: {
+    color: C.muted,
+    fontSize: 11,
+    marginTop: 5
+  }
 });
