@@ -9,7 +9,7 @@ let editorAction = null;
 const isAdmin = () => user?.role === 'admin';
 
 const money = value =>
-    Number(value || 0).toLocaleString('vi-VN') + 'đ';
+    Number(value || 0).toLocaleString('vi-VN') + ' đ';
 
 const escapeHTML = value => String(value ?? '')
     .replace(/&/g, '&amp;')
@@ -50,6 +50,10 @@ const sportNames = {
     pickleball: 'Pickleball'
 };
 
+// ============================
+// KẾT NỐI API
+// ============================
+
 async function api(path, method = 'GET', body) {
     const headers = {};
 
@@ -69,21 +73,32 @@ async function api(path, method = 'GET', body) {
             : JSON.stringify(body)
     });
 
-    const result = await response.json();
+    const result = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-        throw new Error(result.message || 'Yêu cầu thất bại');
+        if (response.status === 401 && token) {
+            logout();
+        }
+
+        throw new Error(
+            result.message || 'Yêu cầu không thành công'
+        );
     }
 
     return result;
 }
 
 function notify(message, error = false) {
-    $('notice').innerHTML =
-        `<div class="notice ${error ? 'fail' : ''}">
+    $('notice').innerHTML = `
+        <div class="notice ${error ? 'fail' : ''}">
             ${escapeHTML(message)}
-        </div>`;
+        </div>
+    `;
 }
+
+// ============================
+// ĐĂNG NHẬP VÀ ĐĂNG XUẤT
+// ============================
 
 function logout() {
     token = '';
@@ -91,20 +106,23 @@ function logout() {
 
     sessionStorage.removeItem('arenaToken');
 
+    if ($('editor').open) $('editor').close();
+
     $('appScreen').classList.add('hidden');
     $('loginScreen').classList.remove('hidden');
     $('password').value = '';
 }
 
-$('logoutBtn').addEventListener('click', logout);
+$('logoutBtn').onclick = logout;
 
-$('loginForm').addEventListener('submit', async event => {
+$('loginForm').onsubmit = async event => {
     event.preventDefault();
+
     $('loginError').textContent = '';
 
     try {
         const result = await api('/auth/login', 'POST', {
-            email: $('email').value,
+            email: $('email').value.trim(),
             password: $('password').value
         });
 
@@ -114,40 +132,74 @@ $('loginForm').addEventListener('submit', async event => {
         sessionStorage.setItem('arenaToken', token);
 
         startApp();
-
     } catch (error) {
         $('loginError').textContent = error.message;
     }
-});
+};
 
 function startApp() {
     $('loginScreen').classList.add('hidden');
     $('appScreen').classList.remove('hidden');
 
     $('userName').textContent = user.fullname;
-    $('userRole').textContent =
-        isAdmin() ? 'Quản trị viên' : 'Khách hàng';
 
-    document.querySelectorAll('[data-page]')
-        .forEach(button => {
-            const adminOnly = [
-                'timeslots',
-                'maintenances'
-            ].includes(button.dataset.page);
+    $('userRole').textContent = isAdmin()
+        ? 'Quản trị viên'
+        : 'Khách hàng';
 
-            button.classList.toggle(
-                'hidden',
-                !isAdmin() && adminOnly
-            );
+    document.querySelectorAll('[data-page]').forEach(button => {
+        const page = button.dataset.page;
 
-            button.onclick = () =>
-                loadPage(button.dataset.page);
-        });
+        const adminOnly = [
+            'timeslots',
+            'maintenances'
+        ].includes(page);
 
-    loadPage('dashboard');
+        button.classList.toggle(
+            'hidden',
+            !isAdmin() && adminOnly
+        );
+
+        button.onclick = () => loadPage(page);
+    });
+
+    loadPage(location.pathname.slice(1) || 'dashboard', false);
 }
 
-async function loadPage(page) {
+// ============================
+// ĐIỀU HƯỚNG WEBSITE
+// ============================
+
+window.addEventListener('popstate', () => {
+    if (user) {
+        loadPage(
+            location.pathname.slice(1) || 'dashboard',
+            false
+        );
+    }
+});
+
+async function loadPage(page, push = true) {
+    if (
+        !Object.hasOwn(names, page) ||
+        (
+            !isAdmin() &&
+            ['timeslots', 'maintenances'].includes(page)
+        )
+    ) {
+        page = 'dashboard';
+    }
+
+    const url = '/' + page;
+
+    if (location.pathname !== url) {
+        if (push) {
+            history.pushState({}, '', url);
+        } else {
+            history.replaceState({}, '', url);
+        }
+    }
+
     currentPage = page;
 
     $('pageTitle').textContent = names[page];
@@ -155,13 +207,12 @@ async function loadPage(page) {
     $('content').innerHTML =
         '<div class="empty">Đang tải dữ liệu...</div>';
 
-    document.querySelectorAll('[data-page]')
-        .forEach(button => {
-            button.classList.toggle(
-                'active',
-                button.dataset.page === page
-            );
-        });
+    document.querySelectorAll('[data-page]').forEach(button => {
+        button.classList.toggle(
+            'active',
+            button.dataset.page === page
+        );
+    });
 
     try {
         if (page === 'dashboard') {
@@ -169,13 +220,19 @@ async function loadPage(page) {
         } else if (page === 'profile') {
             await profile();
         } else {
-            await loadRecords();
+            await loadRecords(page);
         }
     } catch (error) {
-        $('content').innerHTML = '';
-        notify(error.message, true);
+        if (currentPage === page) {
+            $('content').innerHTML = '';
+            notify(error.message, true);
+        }
     }
 }
+
+// ============================
+// DASHBOARD THỐNG KÊ
+// ============================
 
 async function dashboard() {
     const requests = [
@@ -191,23 +248,38 @@ async function dashboard() {
     const [courts, bookings, reviews, maintenances] =
         await Promise.all(requests);
 
-    const revenue = bookings.data
-        .filter(item => item.status === 'completed')
-        .reduce((sum, item) => sum + item.totalPrice, 0);
+    if (currentPage !== 'dashboard') return;
 
-    const average = reviews.count
-        ? (reviews.data.reduce(
-            (sum, item) => sum + item.rating, 0
-        ) / reviews.count).toFixed(1)
+    const bookingList = bookings.data || [];
+    const reviewList = reviews.data || [];
+
+    const revenue = bookingList
+        .filter(item => item.status === 'completed')
+        .reduce(
+            (sum, item) => sum + Number(item.totalPrice || 0),
+            0
+        );
+
+    const average = reviewList.length
+        ? (
+            reviewList.reduce(
+                (sum, item) => sum + item.rating,
+                0
+            ) / reviewList.length
+        ).toFixed(1)
         : '0';
 
     const stats = [
         ['Sân thể thao', courts.count],
         ['Lượt đặt sân', bookings.count],
-        [isAdmin() ? 'Doanh thu hoàn thành' : 'Chi phí đã sử dụng',
-            money(revenue)],
-        [isAdmin() ? 'Lịch bảo dưỡng' : 'Điểm đánh giá',
-            isAdmin() ? maintenances.count : average + '/5']
+        [
+            isAdmin() ? 'Doanh thu hoàn thành' : 'Chi phí đã sử dụng',
+            money(revenue)
+        ],
+        [
+            isAdmin() ? 'Lịch bảo dưỡng' : 'Điểm đánh giá',
+            isAdmin() ? maintenances.count : average + '/5'
+        ]
     ];
 
     $('content').innerHTML = `
@@ -226,9 +298,8 @@ async function dashboard() {
             </div>
 
             ${makeTable(
-                ['Mã đặt sân', 'Tên sân', 'Ngày đặt',
-                 'Tổng tiền', 'Trạng thái'],
-                bookings.data.slice(0, 8).map(item => [
+                ['Mã đặt sân', 'Tên sân', 'Ngày đặt', 'Tổng tiền', 'Trạng thái'],
+                bookingList.slice(0, 8).map(item => [
                     item.bookingCode,
                     item.courtId?.name,
                     item.bookingDate,
@@ -253,15 +324,20 @@ function makeTable(headers, rows) {
         <div class="table-wrap">
             <table>
                 <thead>
-                    <tr>${headers.map(h =>
-                        `<th>${escapeHTML(h)}</th>`
-                    ).join('')}</tr>
+                    <tr>
+                        ${headers.map(h =>
+                            `<th>${escapeHTML(h)}</th>`
+                        ).join('')}
+                    </tr>
                 </thead>
+
                 <tbody>
                     ${rows.map(row => `
-                        <tr>${row.map(cell =>
-                            `<td>${escapeHTML(cell)}</td>`
-                        ).join('')}</tr>
+                        <tr>
+                            ${row.map(cell =>
+                                `<td>${escapeHTML(cell)}</td>`
+                            ).join('')}
+                        </tr>
                     `).join('')}
                 </tbody>
             </table>
@@ -269,10 +345,17 @@ function makeTable(headers, rows) {
     `;
 }
 
+// ============================
+// CẤU HÌNH DANH MỤC
+// ============================
+
 const configs = {
     courts: {
-        headers: ['Mã sân', 'Tên sân', 'Loại sân',
-                  'Vị trí', 'Sức chứa', 'Trạng thái'],
+        headers: [
+            'Mã sân', 'Tên sân', 'Loại sân',
+            'Địa chỉ', 'Sức chứa', 'Trạng thái'
+        ],
+
         cells: item => [
             item.code,
             item.name,
@@ -284,8 +367,11 @@ const configs = {
     },
 
     timeslots: {
-        headers: ['Tên sân', 'Bắt đầu', 'Kết thúc',
-                  'Bảng giá', 'Trạng thái'],
+        headers: [
+            'Tên sân', 'Bắt đầu',
+            'Kết thúc', 'Bảng giá', 'Trạng thái'
+        ],
+
         cells: item => [
             item.courtId?.name,
             item.startTime,
@@ -296,34 +382,47 @@ const configs = {
     },
 
     bookings: {
-        headers: ['Mã đặt sân', 'Khách hàng', 'Tên sân',
-                  'Ngày đặt', 'Tổng tiền', 'Trạng thái'],
+        headers: [
+            'Mã đặt sân', 'Khách hàng', 'Tên sân',
+            'Ngày đặt', 'Khung giờ', 'Tổng tiền', 'Trạng thái'
+        ],
+
         cells: item => [
             item.bookingCode,
             item.userId?.fullname,
             item.courtId?.name,
             item.bookingDate,
+            `${item.timeSlotId?.startTime || ''} - ${item.timeSlotId?.endTime || ''}`,
             money(item.totalPrice),
             statusNames[item.status] || item.status
         ]
     },
 
     maintenances: {
-        headers: ['Tên sân', 'Lý do', 'Bắt đầu',
-                  'Kết thúc', 'Chi phí', 'Trạng thái'],
+        headers: [
+            'Tên sân', 'Lý do', 'Bắt đầu',
+            'Kết thúc', 'Chi phí', 'Trạng thái'
+        ],
+
         cells: item => [
             item.courtId?.name,
             item.reason,
-            new Date(item.startDate).toLocaleString('vi-VN'),
-            new Date(item.endDate).toLocaleString('vi-VN'),
+            new Date(item.startDate).toLocaleString('vi-VN', {
+                timeZone: 'Asia/Ho_Chi_Minh'
+            }),
+            new Date(item.endDate).toLocaleString('vi-VN', {
+                timeZone: 'Asia/Ho_Chi_Minh'
+            }),
             money(item.cost),
             statusNames[item.status] || item.status
         ]
     },
 
     reviews: {
-        headers: ['Khách hàng', 'Tên sân',
-                  'Số sao', 'Nhận xét'],
+        headers: [
+            'Khách hàng', 'Tên sân', 'Số sao', 'Nhận xét'
+        ],
+
         cells: item => [
             item.userId?.fullname,
             item.courtId?.name,
@@ -333,28 +432,34 @@ const configs = {
     }
 };
 
-async function loadRecords() {
-    const result = await api('/' + currentPage);
+// ============================
+// HIỂN THỊ DANH SÁCH
+// ============================
 
-    records = result.data;
+async function loadRecords(page) {
+    const result = await api('/' + page);
+
+    if (currentPage !== page) return;
+
+    records = result.data || [];
 
     const allowAdd = isAdmin()
-        ? ['courts', 'timeslots', 'maintenances']
-            .includes(currentPage)
-        : ['bookings', 'reviews'].includes(currentPage);
+        ? ['courts', 'timeslots', 'maintenances'].includes(page)
+        : ['bookings', 'reviews'].includes(page);
 
     $('content').innerHTML = `
         <div class="panel">
             <div class="panel-header">
-                <h2>${escapeHTML(names[currentPage])}</h2>
+                <h2>${escapeHTML(names[page])}</h2>
+
                 ${allowAdd
                     ? '<button id="addBtn" class="primary">+ Thêm mới</button>'
                     : ''}
             </div>
 
             <div class="toolbar">
-                <input id="searchBox"
-                       placeholder="Tìm kiếm dữ liệu...">
+                <input id="searchBox" placeholder="Tìm kiếm dữ liệu...">
+
                 <button id="refreshBtn" class="secondary">
                     Làm mới
                 </button>
@@ -364,8 +469,8 @@ async function loadRecords() {
         </div>
     `;
 
-    $('searchBox').oninput = () => renderRecords();
-    $('refreshBtn').onclick = () => loadPage(currentPage);
+    $('searchBox').oninput = renderRecords;
+    $('refreshBtn').onclick = () => loadPage(page);
 
     if ($('addBtn')) {
         $('addBtn').onclick = () => safeEdit(null);
@@ -380,7 +485,8 @@ function renderRecords() {
 
     const filtered = records.filter(item =>
         config.cells(item).join(' ')
-            .toLowerCase().includes(keyword)
+            .toLowerCase()
+            .includes(keyword)
     );
 
     if (!filtered.length) {
@@ -400,6 +506,7 @@ function renderRecords() {
                         <th>Thao tác</th>
                     </tr>
                 </thead>
+
                 <tbody>
                     ${filtered.map((item, index) => `
                         <tr>
@@ -417,7 +524,8 @@ function renderRecords() {
         </div>
     `;
 
-    $('recordTable').querySelectorAll('[data-action]')
+    $('recordTable')
+        .querySelectorAll('[data-action]')
         .forEach(button => {
             button.onclick = async () => {
                 const item = filtered[
@@ -435,7 +543,7 @@ function renderRecords() {
                 }
 
                 if (action === 'review') {
-                    return safeEditReview(item._id);
+                    return openReview(item._id);
                 }
 
                 await performAction(action, item);
@@ -444,65 +552,94 @@ function renderRecords() {
 }
 
 function actionButtons(item, index) {
-    const button = (action, label, danger = false) =>
-        `<button data-action="${action}"
+    const btn = (action, label, danger = false) => `
+        <button
+            data-action="${action}"
             data-index="${index}"
             class="${danger ? 'danger' : ''}">
             ${label}
-        </button>`;
+        </button>
+    `;
+
+    let html = '';
 
     if (currentPage === 'bookings') {
-        let html = '';
+        const date = String(item.bookingDate || '').slice(0, 10);
+        const start = item.timeSlotId?.startTime;
+        const end = item.timeSlotId?.endTime;
 
-        if (['pending', 'confirmed'].includes(item.status)) {
-            html += button('edit', 'Đổi lịch');
-            html += button('delete', 'Hủy lịch', true);
+        const beforeStart = start &&
+            new Date(`${date}T${start}:00+07:00`) > new Date();
+
+        const afterEnd = end &&
+            new Date(`${date}T${end}:00+07:00`) <= new Date();
+
+        if (
+            ['pending', 'confirmed'].includes(item.status) &&
+            beforeStart
+        ) {
+            html += btn('edit', 'Đổi lịch');
+            html += btn('delete', 'Hủy lịch', true);
         }
 
-        if (isAdmin() && item.status === 'pending') {
-            html += button('confirmed', 'Xác nhận');
+        if (isAdmin() && item.status === 'pending' && beforeStart) {
+            html += btn('confirmed', 'Xác nhận');
         }
 
-        if (item.status === 'confirmed' ||
-            (!isAdmin() && item.status === 'completed' &&
-             !item.customerConfirmed)) {
-            html += button('completed', 'Hoàn thành');
+        if (isAdmin() && item.status === 'confirmed' && afterEnd) {
+            html += btn('completed', 'Hoàn thành');
         }
 
-        if (!isAdmin() &&
+        if (
+            !isAdmin() &&
+            ['confirmed', 'completed'].includes(item.status) &&
+            afterEnd &&
+            !item.customerConfirmed
+        ) {
+            html += btn('completed', 'Xác nhận đã sử dụng');
+        }
+
+        if (
+            !isAdmin() &&
             item.status === 'completed' &&
-            item.customerConfirmed) {
-            html += button('review', 'Đánh giá');
+            item.customerConfirmed
+        ) {
+            html += btn('review', 'Đánh giá');
         }
 
         return html || '—';
     }
 
     if (currentPage === 'reviews') {
-        const own = String(item.userId?._id || item.userId)
-            === String(user._id);
+        const own = String(item.userId?._id || item.userId) ===
+            String(user._id);
 
-        return (own && !isAdmin()
-            ? button('edit', 'Sửa') : '') +
-            (own || isAdmin()
-            ? button('delete', 'Xóa', true) : '—');
+        if (own && !isAdmin()) {
+            html += btn('edit', 'Sửa');
+        }
+
+        if (own || isAdmin()) {
+            html += btn('delete', 'Xóa', true);
+        }
+
+        return html || '—';
     }
 
-    let html = '';
-
     if (currentPage === 'courts') {
-        html += button('availability', 'Xem giờ trống');
+        html += btn('availability', 'Xem giờ trống');
     }
 
     if (isAdmin()) {
-        html += button('edit', 'Sửa');
-        html += button('delete', 'Xóa', true);
+        html += btn('edit', 'Sửa');
+        html += btn('delete', 'Xóa', true);
     }
 
     return html || '—';
 }
 
 async function performAction(action, item) {
+    const page = currentPage;
+
     try {
         let result;
 
@@ -512,7 +649,7 @@ async function performAction(action, item) {
             }
 
             result = await api(
-                '/' + currentPage + '/' + item._id,
+                '/' + page + '/' + item._id,
                 'DELETE'
             );
         } else {
@@ -523,12 +660,23 @@ async function performAction(action, item) {
             );
         }
 
-        await loadPage(currentPage);
-        notify(result.message);
-
+        await loadPage(page);
+        notify(result.message || 'Thao tác thành công');
     } catch (error) {
         notify(error.message, true);
     }
+}
+
+// ============================
+// HỘP THOẠI THÊM VÀ SỬA
+// ============================
+
+function field(name, label, value = '', type = 'text', extra = {}) {
+    return { name, label, value, type, ...extra };
+}
+
+function selectField(name, label, value, options) {
+    return { name, label, value, options };
 }
 
 function openEditor(title, fields, action) {
@@ -576,7 +724,9 @@ function openEditor(title, fields, action) {
         $('editorFields').append(label, input);
     }
 
-    $('editor').showModal();
+    if (!$('editor').open) {
+        $('editor').showModal();
+    }
 }
 
 $('closeEditor').onclick = () => $('editor').close();
@@ -584,31 +734,33 @@ $('closeEditor').onclick = () => $('editor').close();
 $('editorForm').onsubmit = async event => {
     event.preventDefault();
 
+    $('editorError').textContent = '';
+
     const data = {};
 
-    for (const input of $('editorFields')
-        .querySelectorAll('input, select')) {
+    const submitButton = $('editorForm')
+        .querySelector('button[type="submit"]');
+
+    for (const input of $('editorFields').querySelectorAll('input, select')) {
         data[input.name] = input.type === 'number'
             ? Number(input.value)
             : input.value;
     }
 
     try {
-        await editorAction(data);
-        $('editor').close();
+        submitButton.disabled = true;
 
+        const result = await editorAction(data);
+
+        if (result !== false) {
+            $('editor').close();
+        }
     } catch (error) {
         $('editorError').textContent = error.message;
+    } finally {
+        submitButton.disabled = false;
     }
 };
-
-function field(name, label, value = '', type = 'text', extra = {}) {
-    return { name, label, value, type, ...extra };
-}
-
-function selectField(name, label, value, options) {
-    return { name, label, value, options };
-}
 
 function localDateTime(value) {
     if (!value) return '';
@@ -626,6 +778,10 @@ async function safeEdit(item) {
     }
 }
 
+// ============================
+// THÊM VÀ SỬA DỮ LIỆU
+// ============================
+
 async function editRecord(item) {
     const page = currentPage;
     const data = item || {};
@@ -635,105 +791,145 @@ async function editRecord(item) {
         fields = [
             field('code', 'Mã sân', data.code),
             field('name', 'Tên sân', data.name),
-            selectField('sportType', 'Loại thể thao',
+
+            selectField(
+                'sportType',
+                'Loại thể thao',
                 data.sportType || 'football',
-                Object.entries(sportNames)),
-            field('location', 'Vị trí', data.location),
-            field('capacity', 'Sức chứa',
-                data.capacity || 4, 'number', { min: 1 }),
-            field('description', 'Mô tả',
-                data.description, 'text', { required: false }),
-            selectField('status', 'Trạng thái',
-                data.status || 'active', [
+                Object.entries(sportNames)
+            ),
+
+            field('location', 'Địa chỉ sân', data.location),
+
+            field(
+                'capacity', 'Sức chứa',
+                data.capacity || 4, 'number', { min: 1 }
+            ),
+
+            field(
+                'description', 'Mô tả',
+                data.description, 'text', { required: false }
+            ),
+
+            selectField(
+                'status',
+                'Trạng thái',
+                data.status || 'active',
+                [
                     ['active', 'Hoạt động'],
                     ['maintenance', 'Bảo dưỡng'],
                     ['inactive', 'Ngừng hoạt động']
-                ])
+                ]
+            )
         ];
     }
 
     if (page === 'timeslots' || page === 'maintenances') {
-        const courts = await api('/courts');
+        const result = await api('/courts');
 
-        const options = courts.data.map(court =>
-            [court._id, court.code + ' - ' + court.name]
-        );
+        const options = result.data.map(court => [
+            court._id,
+            court.code + ' - ' + court.name
+        ]);
 
         if (!options.length) {
             throw new Error('Chưa có sân thể thao');
         }
 
         if (!item || page === 'maintenances') {
-            fields.push(selectField(
-                'courtId', 'Chọn sân',
-                data.courtId?._id || options[0][0],
-                options
-            ));
+            fields.push(
+                selectField(
+                    'courtId',
+                    'Chọn sân',
+                    data.courtId?._id || options[0][0],
+                    options
+                )
+            );
         }
 
         if (page === 'timeslots') {
             fields.push(
-                field('startTime', 'Giờ bắt đầu',
-                    data.startTime || '06:00', 'time'),
-                field('endTime', 'Giờ kết thúc',
-                    data.endTime || '07:00', 'time'),
-                field('price', 'Giá tiền',
-                    data.price ?? 150000, 'number')
+                field(
+                    'startTime', 'Giờ bắt đầu',
+                    data.startTime || '06:00', 'time'
+                ),
+
+                field(
+                    'endTime', 'Giờ kết thúc',
+                    data.endTime || '07:00', 'time'
+                ),
+
+                field(
+                    'price', 'Giá tiền',
+                    data.price ?? 150000, 'number'
+                )
             );
 
             if (item) {
-                fields.push(selectField(
-                    'active', 'Trạng thái',
-                    String(data.active), [
-                        ['true', 'Hoạt động'],
-                        ['false', 'Vô hiệu hóa']
-                    ]
-                ));
+                fields.push(
+                    selectField(
+                        'active',
+                        'Trạng thái',
+                        String(data.active),
+                        [
+                            ['true', 'Hoạt động'],
+                            ['false', 'Vô hiệu hóa']
+                        ]
+                    )
+                );
             }
         } else {
             fields.push(
-                field('startDate', 'Bắt đầu',
-                    localDateTime(data.startDate),
-                    'datetime-local'),
-                field('endDate', 'Kết thúc',
-                    localDateTime(data.endDate),
-                    'datetime-local'),
+                field(
+                    'startDate', 'Bắt đầu',
+                    localDateTime(data.startDate), 'datetime-local'
+                ),
+
+                field(
+                    'endDate', 'Kết thúc',
+                    localDateTime(data.endDate), 'datetime-local'
+                ),
+
                 field('reason', 'Lý do', data.reason),
-                field('cost', 'Chi phí',
-                    data.cost ?? 0, 'number')
+
+                field(
+                    'cost', 'Chi phí',
+                    data.cost ?? 0, 'number'
+                ),
+
+                field(
+                    'note', 'Ghi chú',
+                    data.note, 'text', { required: false }
+                )
             );
 
             if (item) {
-                fields.push(selectField(
-                    'status', 'Trạng thái', data.status, [
-                        ['scheduled', 'Đã lên lịch'],
-                        ['processing', 'Đang thực hiện'],
-                        ['completed', 'Hoàn thành'],
-                        ['cancelled', 'Đã hủy']
-                    ]
-                ));
+                fields.push(
+                    selectField(
+                        'status',
+                        'Trạng thái',
+                        data.status,
+                        [
+                            ['scheduled', 'Đã lên lịch'],
+                            ['processing', 'Đang thực hiện'],
+                            ['completed', 'Hoàn thành'],
+                            ['cancelled', 'Đã hủy']
+                        ]
+                    )
+                );
             }
         }
     }
 
     if (page === 'bookings') {
-        if (!item) {
-            return chooseCourt();
-        }
-
-        fields = [
-            field('bookingDate', 'Ngày đặt',
-                data.bookingDate, 'date'),
-            field('note', 'Ghi chú', data.note,
-                'text', { required: false })
-        ];
+        return chooseCourt(item);
     }
 
     if (page === 'reviews') {
         if (!item) {
-            const bookings = await api('/bookings');
+            const result = await api('/bookings');
 
-            const eligible = bookings.data.filter(b =>
+            const eligible = result.data.filter(b =>
                 b.status === 'completed' &&
                 b.customerConfirmed
             );
@@ -744,29 +940,37 @@ async function editRecord(item) {
                 );
             }
 
-            fields.push(selectField(
-                'bookingId', 'Lịch đặt sân',
-                eligible[0]._id,
-                eligible.map(b => [
-                    b._id,
-                    b.courtId?.name + ' - ' + b.bookingDate
-                ])
-            ));
+            fields.push(
+                selectField(
+                    'bookingId',
+                    'Lịch đặt sân',
+                    eligible[0]._id,
+                    eligible.map(b => [
+                        b._id,
+                        b.courtId?.name + ' - ' + b.bookingDate
+                    ])
+                )
+            );
         }
 
         fields.push(
-            field('rating', 'Số sao',
+            field(
+                'rating', 'Số sao',
                 data.rating || 5, 'number',
-                { min: 1, max: 5 }),
-            field('comment', 'Nhận xét',
-                data.comment, 'text',
-                { required: false })
+                { min: 1, max: 5 }
+            ),
+
+            field(
+                'comment', 'Nhận xét',
+                data.comment, 'text', { required: false }
+            )
         );
     }
 
-    openEditor(item ? 'Cập nhật thông tin' : 'Thêm mới',
-        fields, async payload => {
-
+    openEditor(
+        item ? 'Cập nhật thông tin' : 'Thêm mới',
+        fields,
+        async payload => {
             if (payload.active !== undefined) {
                 payload.active = payload.active === 'true';
             }
@@ -783,95 +987,150 @@ async function editRecord(item) {
             );
 
             await loadPage(page);
-            notify(result.message);
+            notify(result.message || 'Lưu thành công');
         }
     );
 }
 
-async function chooseCourt() {
-    const courts = await api('/courts');
+// ============================
+// CHỌN SÂN VÀ KHUNG GIỜ
+// ============================
 
-    if (!courts.data.length) {
+async function chooseCourt(existing = null) {
+    const result = await api('/courts');
+
+    const courts = result.data.filter(court =>
+        court.status === 'active'
+    );
+
+    if (!courts.length) {
         throw new Error('Chưa có sân khả dụng');
     }
 
-    openEditor('Chọn sân đặt lịch', [
-        selectField(
-            'courtId', 'Sân thể thao',
-            courts.data[0]._id,
-            courts.data.map(c => [c._id, c.name])
-        ),
-        field('bookingDate', 'Ngày đặt', '', 'date')
-    ], async data => {
-        const result = await api(
-            '/courts/' + data.courtId +
-            '/availability?date=' + data.bookingDate
-        );
+    openEditor(
+        existing ? 'Đổi lịch đặt sân' : 'Chọn sân đặt lịch',
+        [
+            selectField(
+                'courtId',
+                'Sân thể thao',
+                existing?.courtId?._id || courts[0]._id,
+                courts.map(c => [c._id, c.name])
+            ),
 
-        $('editor').close();
+            field(
+                'bookingDate',
+                'Ngày đặt',
+                existing?.bookingDate || '',
+                'date'
+            )
+        ],
 
-        setTimeout(() => {
-            bookingSlotForm(data, result.data);
-        }, 50);
-    });
+        async data => {
+            const result = await api(
+                '/courts/' + data.courtId +
+                '/availability?date=' +
+                encodeURIComponent(data.bookingDate)
+            );
+
+            bookingSlotForm(data, result.data, existing);
+
+            return false;
+        }
+    );
 }
 
-function bookingSlotForm(data, slots) {
-    const available = slots.filter(s => s.available);
+function bookingSlotForm(data, slots, existing) {
+    const oldSlot = existing?.timeSlotId?._id ||
+        existing?.timeSlotId;
+
+    const available = slots.filter(slot =>
+        slot.available ||
+        (
+            slot.status === 'booked' &&
+            data.bookingDate === existing?.bookingDate &&
+            String(data.courtId) === String(existing?.courtId?._id) &&
+            String(slot._id) === String(oldSlot)
+        )
+    );
 
     if (!available.length) {
-        notify('Không còn khung giờ trống', true);
-        return;
+        throw new Error('Không còn khung giờ trống');
     }
 
-    openEditor('Đặt sân thể thao', [
-        selectField(
-            'timeSlotId', 'Khung giờ',
-            available[0]._id,
-            available.map(s => [
-                s._id,
-                s.startTime + ' - ' + s.endTime +
-                ' | ' + money(s.price)
-            ])
-        ),
-        field('note', 'Ghi chú', '', 'text',
-            { required: false })
-    ], async payload => {
-        const result = await api('/bookings', 'POST', {
-            ...data,
-            ...payload
-        });
+    openEditor(
+        existing ? 'Chọn khung giờ mới' : 'Đặt sân thể thao',
+        [
+            selectField(
+                'timeSlotId',
+                'Khung giờ',
+                available[0]._id,
+                available.map(slot => [
+                    slot._id,
+                    slot.startTime + ' - ' +
+                    slot.endTime + ' | ' + money(slot.price)
+                ])
+            ),
 
-        await loadPage('bookings');
-        notify(result.message);
-    });
+            field(
+                'note',
+                'Ghi chú',
+                existing?.note || '',
+                'text',
+                { required: false }
+            )
+        ],
+
+        async payload => {
+            const result = await api(
+                existing
+                    ? '/bookings/' + existing._id
+                    : '/bookings',
+                existing ? 'PUT' : 'POST',
+                {
+                    ...data,
+                    ...payload
+                }
+            );
+
+            await loadPage('bookings');
+            notify(result.message || 'Đặt sân thành công');
+        }
+    );
 }
 
-async function showAvailability(item) {
+// ============================
+// XEM KHUNG GIỜ TRỐNG
+// ============================
+
+function showAvailability(item) {
     openEditor('Kiểm tra sân trống', [
         field('date', 'Chọn ngày', '', 'date')
     ], async data => {
         const result = await api(
             '/courts/' + item._id +
-            '/availability?date=' + data.date
+            '/availability?date=' +
+            encodeURIComponent(data.date)
         );
 
         $('content').innerHTML = `
             <div class="panel">
                 <div class="panel-header">
                     <h2>${escapeHTML(item.name)}</h2>
+
                     <button id="backCourts" class="secondary">
                         Quay lại
                     </button>
                 </div>
-                <p>${escapeHTML(data.date)}</p>
+
+                <p>Ngày: ${escapeHTML(data.date)}</p>
+
                 ${makeTable(
                     ['Bắt đầu', 'Kết thúc', 'Giá', 'Trạng thái'],
-                    result.data.map(s => [
-                        s.startTime,
-                        s.endTime,
-                        money(s.price),
-                        statusNames[s.status] || s.status
+                    result.data.map(slot => [
+                        slot.startTime,
+                        slot.endTime,
+                        money(slot.price),
+                        statusNames[slot.status] || slot.status
                     ])
                 )}
             </div>
@@ -881,12 +1140,21 @@ async function showAvailability(item) {
     });
 }
 
-function safeEditReview(bookingId) {
+// ============================
+// ĐÁNH GIÁ SÂN
+// ============================
+
+function openReview(bookingId) {
     openEditor('Đánh giá sân', [
-        field('rating', 'Số sao', 5, 'number',
-            { min: 1, max: 5 }),
-        field('comment', 'Nhận xét', '', 'text',
-            { required: false })
+        field(
+            'rating', 'Số sao', 5,
+            'number', { min: 1, max: 5 }
+        ),
+
+        field(
+            'comment', 'Nhận xét', '',
+            'text', { required: false }
+        )
     ], async data => {
         const result = await api('/reviews', 'POST', {
             bookingId,
@@ -894,12 +1162,18 @@ function safeEditReview(bookingId) {
         });
 
         await loadPage('reviews');
-        notify(result.message);
+        notify(result.message || 'Đánh giá thành công');
     });
 }
 
+// ============================
+// HỒ SƠ CÁ NHÂN
+// ============================
+
 async function profile() {
     const result = await api('/profile');
+
+    if (currentPage !== 'profile') return;
 
     user = result.data;
 
@@ -909,25 +1183,29 @@ async function profile() {
 
             <form id="profileForm">
                 <label>Họ và tên</label>
-                <input id="fullName"
+                <input
+                    id="fullName"
                     value="${escapeHTML(user.fullname)}"
                     required>
 
                 <label>Email</label>
-                <input value="${escapeHTML(user.email)}"
+                <input
+                    value="${escapeHTML(user.email)}"
                     readonly>
 
                 <label>Số điện thoại</label>
-                <input id="phone"
+                <input
+                    id="phone"
                     value="${escapeHTML(user.phone)}">
 
                 <label>Vai trò</label>
-                <input value="${escapeHTML(user.role)}"
+                <input
+                    value="${isAdmin() ? 'Quản trị viên' : 'Khách hàng'}"
                     readonly>
 
                 <br><br>
 
-                <button class="primary">
+                <button class="primary" type="submit">
                     Cập nhật hồ sơ
                 </button>
             </form>
@@ -939,26 +1217,30 @@ async function profile() {
 
         try {
             const result = await api('/profile', 'PUT', {
-                fullname: $('fullName').value,
-                phone: $('phone').value
+                fullname: $('fullName').value.trim(),
+                phone: $('phone').value.trim()
             });
 
             user = result.data;
             $('userName').textContent = user.fullname;
 
-            notify(result.message);
-
+            notify(result.message || 'Đã cập nhật hồ sơ');
         } catch (error) {
             notify(error.message, true);
         }
     };
 }
 
+// ============================
+// KHÔI PHỤC PHIÊN ĐĂNG NHẬP
+// ============================
+
 async function restoreSession() {
     if (!token) return;
 
     try {
         const result = await api('/profile');
+
         user = result.data;
         startApp();
     } catch {
