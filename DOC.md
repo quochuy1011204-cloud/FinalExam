@@ -7,7 +7,7 @@
 - Tên dự án: SPORT ARENA – SMART BOOKING SYSTEM.
 - Chủ đề 31: Sport Venue – Sân thể thao.
 - Sinh viên: Nguyễn Quốc Huy .
-- MSSV: CDCNT18A .
+- MSSV: CDCNT18A15 .
 - Lớp: CNTT18A .
 
 ## 2. Mô tả bài toán
