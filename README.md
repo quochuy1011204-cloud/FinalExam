@@ -6,9 +6,9 @@
 
 ## 1. Thông tin sinh viên
 
-- Sinh viên: [Họ tên đầy đủ của Huy]
-- MSSV: [Mã sinh viên]
-- Lớp: [Tên lớp]
+- Sinh viên: Nguyễn Quốc Huy
+- MSSV: CDCNTT18A15 
+- Lớp: CNTT18A
 - Tên dự án: SPORT ARENA
 - Chủ đề: 31 – Sport Venue
 
